@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import './LiveQuiz.css';
 import { useAuth } from '../contexts/useAuth';
@@ -158,30 +158,39 @@ const LiveQuiz = () => {
     }, [user, loading, navigate]);
 
     // 2. DATA FETCHING
-    useEffect(() => {
-        const fetchWeeks = async () => {
-            try {
-                const data = await getQuizWeeks();
-                setAllQuestions(data);
+    const fetchWeeks = useCallback(async () => {
+        try {
+            const data = await getQuizWeeks();
+            setAllQuestions(data);
 
-                const weekKeys = Object.keys(data);
-                if (weekKeys.length > 0) {
-                    const sortedWeeks = weekKeys.sort((a, b) => Number(b) - Number(a));
-                    const latestWeek = sortedWeeks[0];
-
-                    setSelectedWeek(latestWeek);
-                    setCurrentQuestions(data[latestWeek].questions || []);
-                }
-            } catch (err) {
-                console.error("Failed to load quiz data", err);
-                setError("Failed to load questions. Please refresh.");
-            } finally {
-                setLoading(false);
+            const weekKeys = Object.keys(data);
+            if (weekKeys.length > 0) {
+                const sortedWeeks = weekKeys.sort((a, b) => Number(b) - Number(a));
+                setSelectedWeek(prev => (prev && data[prev] ? prev : sortedWeeks[0]));
+            } else {
+                setSelectedWeek(null);
+                setCurrentQuestions([]);
             }
-        };
+        } catch (err) {
+            console.error("Failed to load quiz data", err);
+            setError("Failed to load questions. Please refresh.");
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
-        if (user) fetchWeeks();
-    }, [user]);
+    useEffect(() => {
+        if (user) {
+            fetchWeeks();
+        } else {
+            setLoading(false);
+        }
+    }, [user, fetchWeeks]);
+
+    const handleAdminClose = () => {
+        setShowAdminPanel(false);
+        fetchWeeks();
+    };
 
     // Update current questions when selected week changes
     useEffect(() => {
@@ -189,6 +198,8 @@ const LiveQuiz = () => {
             setCurrentQuestions(allQuestions[selectedWeek].questions || []);
             setOpenQuestionId(null);
             setError('');
+        } else {
+            setCurrentQuestions([]);
         }
     }, [selectedWeek, allQuestions]);
 
@@ -353,7 +364,11 @@ const LiveQuiz = () => {
                 <div className="quiz-content">
 
                     {showAdminPanel && (
-                        <AdminPanel pageType="Quiz" onClose={() => setShowAdminPanel(false)} />
+                        <AdminPanel
+                            pageType="Quiz"
+                            onClose={handleAdminClose}
+                            onWeeksUpdated={fetchWeeks}
+                        />
                     )}
 
                     <div className="quiz-header-controls">
@@ -362,7 +377,7 @@ const LiveQuiz = () => {
                         </Link>
                         {user.role === 'admin' && (
                             <button className="admin-add-week-btn" onClick={() => setShowAdminPanel(true)}>
-                                + Add New Week
+                                + Manage Weeks
                             </button>
                         )}
                     </div>

@@ -154,7 +154,7 @@ export const getAllQuizWeeksForAdmin = async () => {
 
         const weeks = [];
         snapshot.forEach(doc => {
-            weeks.push(doc.data());
+            weeks.push({ ...doc.data(), docId: doc.id });
         });
 
         return weeks.sort((a, b) => Number(a.id) - Number(b.id));
@@ -195,9 +195,9 @@ export const addQuizWeek = async (weekId, weekTitle, questions, isVisible, start
 /**
  * 🗑️ Delete a Quiz Week
  */
-export const deleteQuizWeek = async (weekId) => {
+export const deleteQuizWeek = async (weekId, docId = null) => {
     try {
-        const weekDocId = `week${weekId}`;
+        const weekDocId = docId || `week${weekId}`;
         const weekRef = doc(db, WEEKS_COLLECTION, weekDocId);
 
         await deleteDoc(weekRef);

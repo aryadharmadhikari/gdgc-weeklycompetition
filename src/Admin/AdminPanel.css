@@ -32,6 +32,17 @@
 
 .wc-title { font-size: 1.2rem; font-weight: bold; color: #333; margin-bottom: 5px; }
 .wc-subtitle { font-size: 0.9rem; color: #666; }
+.week-card-actions {
+    margin-top: 14px; padding-top: 12px; border-top: 1px solid #f0f0f0;
+    display: flex; justify-content: flex-end;
+}
+.btn-delete-week {
+    background: #fce8e6; color: #c5221f; border: 1px solid #f5c2c0;
+    border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; font-weight: 600;
+    cursor: pointer; transition: background-color 0.2s, color 0.2s;
+}
+.btn-delete-week:hover:not(:disabled) { background: #d93025; color: #fff; border-color: #d93025; }
+.btn-delete-week:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .create-new-btn {
     width: 100%; padding: 15px; border: 2px dashed #ccc; background: transparent;
@@ -75,4 +86,7 @@
 .btn-save:hover { background: #d0d0d0; }
 .btn-publish { background: #1a73e8; color: white; }
 .btn-publish:hover { background: #1557b0; }
+.btn-danger { background: #d93025; color: white; }
+.btn-danger:hover:not(:disabled) { background: #b3261e; }
+.btn-danger:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-add { background: transparent; color: #1a73e8; border: 1px solid #1a73e8; width: 100%; margin-top: 10px; }

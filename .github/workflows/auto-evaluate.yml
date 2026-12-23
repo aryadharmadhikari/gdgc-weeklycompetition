@@ -1,0 +1,71 @@
+name: Auto-Evaluate Closed Weeks & Update Leaderboard
+
+on:
+  schedule:
+    # Runs automatically every 6 hours to detect newly closed weeks (7 days after startDate)
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      week_id:
+        description: 'Optional: Specific week number to evaluate (leave blank for all newly closed weeks)'
+        required: false
+        default: ''
+      force:
+        description: 'Force re-evaluation even if already published or not yet closed'
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: 'Dry run only (grade & print results without writing to Firestore)'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-evaluate-leaderboard
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run automated AI + plagiarism evaluation
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'auto' }}
+          GROQ_MODEL: ${{ vars.GROQ_MODEL || '' }}
+          GROQ_FALLBACK_MODELS: ${{ vars.GROQ_FALLBACK_MODELS || '' }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'openrouter/free' }}
+          OPENROUTER_FALLBACK_MODELS: ${{ vars.OPENROUTER_FALLBACK_MODELS || 'openrouter/free' }}
+          AI_DELAY_MS: ${{ vars.AI_DELAY_MS || '3500' }}
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.week_id }}" ]; then
+            ARGS="$ARGS --week ${{ github.event.inputs.week_id }}"
+          fi
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          node automation/evaluateClosedWeeks.mjs $ARGS

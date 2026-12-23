@@ -89,8 +89,10 @@ const Leaderboard = () => {
                         aggregator[email].browniePoints += (q1 + q2);
                         aggregator[email].q3Score += q3;
 
-                        // Push the valid week number for streak calculation
-                        aggregator[email].submittedWeeks.push(docWeekNo);
+                        // Push the valid week number for streak calculation (disqualified submissions do not earn streak credit)
+                        if (!submission.disqualified) {
+                            aggregator[email].submittedWeeks.push(docWeekNo);
+                        }
 
                         if (q1 > 0) aggregator[email].questionsCompleted++;
                         if (q2 > 0) aggregator[email].questionsCompleted++;
@@ -367,7 +369,7 @@ const Leaderboard = () => {
                                                 <p style={{ maxWidth: '500px', margin: '0 auto', lineHeight: '1.6' }}>
                                                     Week 1 submissions are currently open!
                                                     <br />
-                                                    Scores will be updated here after the DSA team completes the evaluation.
+                                                    Scores will update here automatically once the weekly submission window closes.
                                                 </p>
                                                 <br />
                                                 <a href="/live-quiz" style={{

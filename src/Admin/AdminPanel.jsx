@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './AdminPanel.css';
-import { addQuizWeek, getNextWeekNumber, getAllQuizWeeksForAdmin} from '../services/quizService';
+import { addQuizWeek, deleteQuizWeek, getNextWeekNumber, getAllQuizWeeksForAdmin } from '../services/quizService';
+import { useAuth } from '../contexts/useAuth';
 
 // --- SUB-COMPONENT: Multi-Language Solution Input ---
 const SolutionInput = ({ solutions, onChange }) => {
@@ -66,21 +67,28 @@ const SolutionInput = ({ solutions, onChange }) => {
 };
 
 // --- MAIN ADMIN COMPONENT ---
-const AdminPanel = ({ pageType, onClose }) => {
+const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
+    const { user } = useAuth();
+    const isAdmin = user?.role === 'admin';
+
     const [viewMode, setViewMode] = useState('dashboard');
     const [isLoading, setIsLoading] = useState(false);
 
     // DATA STATES
     const [allWeeks, setAllWeeks] = useState([]);
     const [editingWeekNum, setEditingWeekNum] = useState(null);
+    const [editingWeekDocId, setEditingWeekDocId] = useState(null);
+    const [isEditingExisting, setIsEditingExisting] = useState(false);
 
     const [questions, setQuestions] = useState([]);
     const [startDate, setStartDate] = useState('');
 
     // --- INITIALIZATION ---
     useEffect(() => {
-        loadDashboard();
-    }, []);
+        if (isAdmin) {
+            loadDashboard();
+        }
+    }, [isAdmin]);
 
     const loadDashboard = async () => {
         setIsLoading(true);
@@ -93,6 +101,8 @@ const AdminPanel = ({ pageType, onClose }) => {
         setIsLoading(true);
         const nextNum = await getNextWeekNumber();
         setEditingWeekNum(nextNum);
+        setEditingWeekDocId(null);
+        setIsEditingExisting(false);
 
         // 🚀 DEFAULT TEMPLATE
         setQuestions([
@@ -112,6 +122,8 @@ const AdminPanel = ({ pageType, onClose }) => {
 
     const handleEditWeek = (weekData) => {
         setEditingWeekNum(weekData.id);
+        setEditingWeekDocId(weekData.docId || `week${weekData.id}`);
+        setIsEditingExisting(true);
 
         if (weekData.startDate) {
             setStartDate(weekData.startDate.slice(0, 16));
@@ -167,6 +179,41 @@ const AdminPanel = ({ pageType, onClose }) => {
         setQuestions(prev => prev.filter((_, i) => i !== index));
     };
 
+    const handleDeleteWeek = async (weekId, weekTitle, docId = null) => {
+        if (!isAdmin) {
+            alert("Access denied: Only admins can delete weeks.");
+            return;
+        }
+
+        const label = weekTitle || `Week ${weekId}`;
+        const confirmed = window.confirm(
+            `Are you sure you want to permanently delete "${label}"?\n\nThis will remove it from both Live Competition and Explanations.`
+        );
+        if (!confirmed) return;
+
+        setIsLoading(true);
+        try {
+            await deleteQuizWeek(weekId, docId);
+            alert(`${label} has been deleted.`);
+            await loadDashboard();
+            if (onWeeksUpdated) {
+                await onWeeksUpdated();
+            }
+            setViewMode('dashboard');
+            setIsEditingExisting(false);
+            setEditingWeekDocId(null);
+        } catch (error) {
+            console.error("Failed to delete week:", error);
+            if (error?.code === 'permission-denied') {
+                alert("Delete failed: Permission denied by Firestore Security Rules. Please ensure admins have delete access on the 'weeks' collection.");
+            } else {
+                alert("Failed to delete week. Please try again.");
+            }
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
     const handleSave = async (isLive) => {
         // VALIDATION
         if (isLive) {
@@ -185,9 +232,9 @@ const AdminPanel = ({ pageType, onClose }) => {
                 prompt: q.prompt,
                 testCases: q.testCases.split('\n').filter(t => t.trim()),
                 isMaster: q.isMaster,
-                // Pass the full multi-language object only if on Explanation page
-                solutionCode: pageType === 'Explanation' ? q.solutionCode : {},
-                explanation: pageType === 'Explanation' ? q.explanation : ''
+                // Preserve existing solutions/explanations when editing from Quiz page
+                solutionCode: q.solutionCode || {},
+                explanation: q.explanation || ''
             }));
 
             await addQuizWeek(editingWeekNum, `Week ${editingWeekNum}`, formattedQuestions, isLive, startDate);
@@ -195,6 +242,9 @@ const AdminPanel = ({ pageType, onClose }) => {
             alert(isLive ? `Week ${editingWeekNum} is now LIVE!` : `Week ${editingWeekNum} saved to Drafts.`);
 
             await loadDashboard();
+            if (onWeeksUpdated) {
+                await onWeeksUpdated();
+            }
             setViewMode('dashboard');
 
         } catch (error) {
@@ -205,6 +255,10 @@ const AdminPanel = ({ pageType, onClose }) => {
         }
     };
 
+    const nextWeekDisplayNum = allWeeks.length > 0
+        ? Number(allWeeks[allWeeks.length - 1].id) + 1
+        : 1;
+
     const renderDashboard = () => (
         <div className="admin-modal-body">
             <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'20px'}}>
@@ -212,17 +266,36 @@ const AdminPanel = ({ pageType, onClose }) => {
             </div>
 
             <div className="dashboard-grid">
-                <button className="create-new-btn" onClick={handleCreateNew}>
-                    <span style={{ fontSize: '1.5rem' }}>+</span> Create Week {allWeeks.length + 1}
+                <button className="create-new-btn" onClick={handleCreateNew} disabled={isLoading}>
+                    <span style={{ fontSize: '1.5rem' }}>+</span> Create Week {nextWeekDisplayNum}
                 </button>
 
                 {allWeeks.map((week) => (
-                    <div key={week.id} className="week-card" onClick={() => handleEditWeek(week)}>
-                        <span className={`status-badge ${week.isVisible ? 'status-live' : 'status-live'}`}>
+                    <div key={week.docId || week.id} className="week-card" onClick={() => handleEditWeek(week)}>
+                        <span className={`status-badge ${week.isVisible ? 'status-live' : 'status-draft'}`}>
                             {week.isVisible ? '● Live' : '● Draft'}
                         </span>
                         <div className="wc-title">{week.title || `Week ${week.id}`}</div>
-                        <div className="wc-subtitle">{week.questions?.length || 0} Questions</div>
+                        <div className="wc-subtitle">
+                            {week.questions?.length || 0} Questions
+                            {week.evaluationStatus === 'completed' && ' • Auto-Evaluated'}
+                            {week.evaluationStatus === 'in_progress' && ' • Evaluating...'}
+                        </div>
+                        {isAdmin && (
+                            <div className="week-card-actions">
+                                <button
+                                    type="button"
+                                    className="btn-delete-week"
+                                    disabled={isLoading}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleDeleteWeek(week.id, week.title, week.docId);
+                                    }}
+                                >
+                                    Delete Week
+                                </button>
+                            </div>
+                        )}
                     </div>
                 ))}
             </div>
@@ -238,6 +311,16 @@ const AdminPanel = ({ pageType, onClose }) => {
                         <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#1a73e8' }}>Week {editingWeekNum}</div>
                     </div>
                     <div style={{display: 'flex', gap: '10px'}}>
+                        {isAdmin && isEditingExisting && (
+                            <button
+                                type="button"
+                                className="btn btn-danger"
+                                disabled={isLoading}
+                                onClick={() => handleDeleteWeek(editingWeekNum, `Week ${editingWeekNum}`, editingWeekDocId)}
+                            >
+                                Delete Week
+                            </button>
+                        )}
                         <button className="btn" style={{ border: '1px solid #ddd' }} onClick={() => setViewMode('dashboard')}>
                             Cancel
                         </button>
@@ -339,6 +422,8 @@ const AdminPanel = ({ pageType, onClose }) => {
             </div>
         </>
     );
+
+    if (!isAdmin) return null;
 
     return (
         <div className="admin-modal-backdrop">

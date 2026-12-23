@@ -133,16 +133,17 @@ const Explanations = () => {
             setAllData(data);
 
             const weekKeys = Object.keys(data);
-            // Check if we need to set a default week (only if one isn't selected yet)
+            // Update selected week if none is selected or if the selected week was deleted
             if (weekKeys.length > 0) {
-                // Use functional state update to safely check 'selectedWeek' without adding it as a dependency
                 setSelectedWeek(prevWeek => {
-                    if (!prevWeek) {
+                    if (!prevWeek || !data[prevWeek]) {
                         const sortedWeeks = weekKeys.sort((a, b) => Number(b) - Number(a));
                         return sortedWeeks[0];
                     }
                     return prevWeek;
                 });
+            } else {
+                setSelectedWeek(null);
             }
         } catch (error) {
             console.error("Failed to load explanations:", error);
@@ -180,6 +181,7 @@ const Explanations = () => {
                         <AdminPanel
                             pageType="Explanation"
                             onClose={handleAdminClose}
+                            onWeeksUpdated={fetchData}
                         />
                     )}
 

@@ -1,0 +1,326 @@
+// automation/automation.test.mjs
+// Automated unit tests for peer plagiarism detection, AI scoring, progressive penalties,
+// OpenRouter JSON parsing & fallback routing, and closed-week detection.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+    parseExplanationAndQna,
+    normalizeCodeTokens,
+    detectWeekPeerPlagiarism
+} from './plagiarism.mjs';
+import {
+    clampRawScores,
+    determinePlagiarismVerdict,
+    applyProgressivePenalty
+} from './scoring.mjs';
+import {
+    extractJsonObject,
+    buildEvaluationMessages,
+    evaluateSubmissionWithAI
+} from './llm.mjs';
+import { isWeekClosed } from './evaluateClosedWeeks.mjs';
+
+test('parseExplanationAndQna extracts Q3 explanation and QnA cleanly', () => {
+    const parsed = parseExplanationAndQna('Two-pointer linear scan O(n)|||EXPL|||Any edge case?');
+    assert.equal(parsed.explanation, 'Two-pointer linear scan O(n)');
+    assert.equal(parsed.qna, 'Any edge case?');
+
+    const noExpl = parseExplanationAndQna('Just a note');
+    assert.equal(noExpl.explanation, '');
+    assert.equal(noExpl.qna, 'Just a note');
+});
+
+test('detectWeekPeerPlagiarism catches renamed-variable Q3 code copy and ignores unique solutions', () => {
+    const studentACode = `
+        int checkMirror(char *str) {
+            int left = 0;
+            int right = strlen(str) - 1;
+            while (left < right) {
+                while (left < right && !isalnum(str[left])) left++;
+                while (left < right && !isalnum(str[right])) right--;
+                if (tolower(str[left]) != tolower(str[right])) {
+                    return 0;
+                }
+                left++;
+                right--;
+            }
+            return 1;
+        }
+    `;
+
+    // Student B renamed variables, changed comments, and reformatted whitespace
+    const studentBCode = `
+        // Copied solution with renamed vars
+        int isPalindrome(char *input) {
+            int i = 0;
+            int j = strlen(input) - 1;
+            while (i < j) {
+                while (i < j && !isalnum(input[i])) i++;
+                while (i < j && !isalnum(input[j])) j--;
+                if (tolower(input[i]) != tolower(input[j])) { return 0; }
+                i++;
+                j++; j -= 2; // tiny tweak still overwhelmingly similar
+            }
+            return 1;
+        }
+    `;
+
+    // Student C wrote a genuinely different approach (sanitized copy + reverse comparison)
+    const studentCCode = `
+        def mirror_check(s):
+            filtered = [ch.lower() for ch in s if ch.isalnum()]
+            reversed_chars = list(reversed(filtered))
+            for idx in range(len(filtered)):
+                if filtered[idx] != reversed_chars[idx]:
+                    return False
+            return True
+    `;
+
+    const submissions = [
+        {
+            student_email: 'a@dbit.in',
+            student_name: 'Student A',
+            solutions: [
+                { title: 'Q1', language: 'c', code: 'int f(){return 1;}' },
+                { title: 'Q2', language: 'c', code: 'int g(){return 2;}' },
+                { title: 'Q3', language: 'c', code: studentACode, qna: 'Use two pointers moving inward while skipping non-alphanumeric characters.|||EXPL|||' }
+            ]
+        },
+        {
+            student_email: 'b@dbit.in',
+            student_name: 'Student B',
+            solutions: [
+                { title: 'Q1', language: 'c', code: 'int f(){return 1;}' },
+                { title: 'Q2', language: 'c', code: 'int g(){return 2;}' },
+                { title: 'Q3', language: 'c', code: studentBCode, qna: 'Iterate from both ends ignoring symbols and compare lowercase letters.|||EXPL|||' }
+            ]
+        },
+        {
+            student_email: 'c@dbit.in',
+            student_name: 'Student C',
+            solutions: [
+                { title: 'Q1', language: 'python', code: 'print(1)' },
+                { title: 'Q2', language: 'python', code: 'print(2)' },
+                { title: 'Q3', language: 'python', code: studentCCode, qna: 'Filter alphanumeric characters into a list, build its reverse, and verify every index matches.|||EXPL|||' }
+            ]
+        }
+    ];
+
+    const tokensA = normalizeCodeTokens(studentACode, 'c');
+    assert.ok(tokensA.length >= 35, 'Expected Q3 code to have enough normalized tokens');
+
+    const map = detectWeekPeerPlagiarism(submissions);
+    assert.equal(map.get('a@dbit.in').peerPlagiarismDetected, true);
+    assert.equal(map.get('b@dbit.in').peerPlagiarismDetected, true);
+    assert.equal(map.get('c@dbit.in').peerPlagiarismDetected, false);
+});
+
+test('applyProgressivePenalty enforces Rulebook 50% deduction on 1st offense and 0 marks on 2nd offense', () => {
+    const clean = applyProgressivePenalty({
+        rawScores: { q1_score: 1, q2_score: 1, q3_score: 8 },
+        isPlagiarized: false,
+        priorStrikes: 0
+    });
+    assert.deepEqual(clean.finalScores, { q1_score: 1, q2_score: 1, q3_score: 8, total_score: 10 });
+    assert.equal(clean.disqualified, false);
+    assert.equal(clean.strikesAfter, 0);
+
+    // 1st offense: 10 -> 5 marks, strikes 0 -> 1
+    const firstOffense = applyProgressivePenalty({
+        rawScores: { q1_score: 1, q2_score: 1, q3_score: 8 },
+        isPlagiarized: true,
+        priorStrikes: 0,
+        reasons: ['Peer plagiarism detected (94% code similarity)']
+    });
+    assert.equal(firstOffense.finalScores.total_score, 5);
+    assert.equal(
+        firstOffense.finalScores.q1_score + firstOffense.finalScores.q2_score + firstOffense.finalScores.q3_score,
+        5
+    );
+    assert.equal(firstOffense.disqualified, false);
+    assert.equal(firstOffense.strikesAfter, 1);
+
+    // 2nd offense: 0 marks + disqualified, strikes 1 -> 2
+    const secondOffense = applyProgressivePenalty({
+        rawScores: { q1_score: 1, q2_score: 1, q3_score: 8 },
+        isPlagiarized: true,
+        priorStrikes: 1,
+        reasons: ['Prompt injection attempt detected']
+    });
+    assert.deepEqual(secondOffense.finalScores, { q1_score: 0, q2_score: 0, q3_score: 0, total_score: 0 });
+    assert.equal(secondOffense.disqualified, true);
+    assert.equal(secondOffense.strikesAfter, 2);
+});
+
+test('determinePlagiarismVerdict avoids false positives on clean code and flags real integrity issues', () => {
+    // Clean textbook code with moderate AI suspicion (70%) and matching explanation -> NOT flagged
+    const honest = determinePlagiarismVerdict(
+        { peerPlagiarismDetected: false },
+        { ai_plagiarism_confidence: 70, explanation_mismatch: false, hardcoding_detected: false, prompt_injection_detected: false }
+    );
+    assert.equal(honest.isPlagiarized, false);
+
+    // High AI confidence (88%) + explanation mismatch -> FLAGGED
+    const aiCopy = determinePlagiarismVerdict(
+        { peerPlagiarismDetected: false },
+        { ai_plagiarism_confidence: 88, explanation_mismatch: true }
+    );
+    assert.equal(aiCopy.isPlagiarized, true);
+
+    // Prompt injection -> FLAGGED
+    const injection = determinePlagiarismVerdict(
+        { peerPlagiarismDetected: false },
+        { prompt_injection_detected: true }
+    );
+    assert.equal(injection.isPlagiarized, true);
+});
+
+test('clampRawScores strictly bounds out-of-range LLM scores', () => {
+    const clamped = clampRawScores({ q1_score: 5, q2_score: -1, q3_score: 12 });
+    assert.deepEqual(clamped, { q1_score: 1, q2_score: 0, q3_score: 8, total_score: 9 });
+});
+
+test('extractJsonObject strips <think> blocks and markdown code fences', () => {
+    const raw = `<think>Reasoning about scores...</think>\n\`\`\`json\n{"q1_score":1,"q2_score":1,"q3_score":7}\n\`\`\``;
+    const obj = extractJsonObject(raw);
+    assert.deepEqual(obj, { q1_score: 1, q2_score: 1, q3_score: 7 });
+});
+
+test('evaluateSubmissionWithAI uses Groq first, falls back across Groq models, and fails over to OpenRouter', async () => {
+    const calls = [];
+    const mockFetch = async (url, init) => {
+        const body = JSON.parse(init.body);
+        calls.push({ url, model: body.model });
+
+        // First Groq model hits daily limit
+        if (url.includes('api.groq.com') && body.model === 'openai/gpt-oss-120b') {
+            return {
+                ok: false,
+                status: 429,
+                headers: new Map(),
+                text: async () => 'Rate limit reached for tokens per day (TPD)'
+            };
+        }
+
+        // Second Groq model returns retired/not-found
+        if (url.includes('api.groq.com') && body.model === 'openai/gpt-oss-20b') {
+            return {
+                ok: false,
+                status: 404,
+                headers: new Map(),
+                text: async () => 'Model not found'
+            };
+        }
+
+        // Failover to OpenRouter succeeds
+        return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+                model: 'openrouter/free',
+                choices: [{
+                    message: {
+                        content: JSON.stringify({
+                            q1_score: 1,
+                            q2_score: 1,
+                            q3_score: 8,
+                            explanation_mismatch: false,
+                            ai_plagiarism_confidence: 20,
+                            hardcoding_detected: false,
+                            prompt_injection_detected: false,
+                            integrity_reason: '',
+                            feedback: { q1: 'Good', q2: 'Good', q3: 'Clear logic' }
+                        })
+                    }
+                }]
+            })
+        };
+    };
+
+    const weekData = {
+        id: '1',
+        title: 'Week 1',
+        questions: [
+            { title: 'Q1', prompt: 'Sanitize string', testCases: ['abc -> abc'] },
+            { title: 'Q2', prompt: 'Reverse string', testCases: ['abc -> cba'] },
+            { title: 'Q3', prompt: 'Palindrome check', testCases: ['aba -> true'] }
+        ]
+    };
+    const submission = {
+        student_email: 'student@dbit.in',
+        solutions: [
+            { language: 'python', code: 'def q1(s): return s' },
+            { language: 'python', code: 'def q2(s): return s[::-1]' },
+            { language: 'python', code: 'def q3(s): return s == s[::-1]', qna: 'Compare string to its reverse.|||EXPL|||' }
+        ]
+    };
+
+    const msgs = buildEvaluationMessages(weekData, submission);
+    assert.ok(msgs[1].content.includes('<UNTRUSTED_STUDENT_CODE question="3">'));
+
+    const result = await evaluateSubmissionWithAI(weekData, submission, {
+        groqApiKey: 'gsk_test',
+        openrouterApiKey: 'sk-or-test',
+        groqModels: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
+        openrouterModels: ['openrouter/free'],
+        maxRetriesPerModel: 0,
+        fetchFn: mockFetch
+    });
+
+    assert.equal(calls.length, 3);
+    assert.ok(calls[0].url.includes('api.groq.com'));
+    assert.ok(calls[1].url.includes('api.groq.com'));
+    assert.ok(calls[2].url.includes('openrouter.ai'));
+    assert.equal(result.total_score, 10);
+    assert.equal(result.providerUsed, 'openrouter');
+    assert.equal(result.modelUsed, 'openrouter/free');
+});
+
+test('evaluateSubmissionWithAI works with GROQ_API_KEY alone', async () => {
+    const mockFetch = async (url, init) => {
+        const body = JSON.parse(init.body);
+        assert.ok(url.includes('api.groq.com'));
+        assert.equal(body.model, 'openai/gpt-oss-120b');
+        return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+                model: 'openai/gpt-oss-120b',
+                choices: [{
+                    message: {
+                        content: JSON.stringify({
+                            q1_score: 1,
+                            q2_score: 0,
+                            q3_score: 7,
+                            explanation_mismatch: false,
+                            ai_plagiarism_confidence: 15,
+                            hardcoding_detected: false,
+                            prompt_injection_detected: false,
+                            integrity_reason: '',
+                            feedback: { q1: 'Good', q2: 'Wrong', q3: 'Solid' }
+                        })
+                    }
+                }]
+            })
+        };
+    };
+
+    const result = await evaluateSubmissionWithAI(
+        { id: '1', title: 'Week 1', questions: [{ title: 'Q1' }, { title: 'Q2' }, { title: 'Q3' }] },
+        { student_email: 's@dbit.in', solutions: [{ code: 'a' }, { code: 'b' }, { code: 'c', qna: 'expl|||EXPL|||' }] },
+        { groqApiKey: 'gsk_only', openrouterApiKey: '', maxRetriesPerModel: 0, fetchFn: mockFetch }
+    );
+
+    assert.equal(result.providerUsed, 'groq');
+    assert.equal(result.modelUsed, 'openai/gpt-oss-120b');
+    assert.equal(result.total_score, 8);
+});
+
+test('isWeekClosed returns true only after startDate + 7 days for visible weeks', () => {
+    const now = new Date('2026-12-23T12:00:00Z');
+    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-10T12:00:00Z' }, now), true);
+    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-20T12:00:00Z' }, now), false);
+    assert.equal(isWeekClosed({ isVisible: false, startDate: '2026-12-01T12:00:00Z' }, now), false);
+});

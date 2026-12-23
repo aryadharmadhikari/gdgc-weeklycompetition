@@ -76,7 +76,9 @@ const Leaderboard = () => {
                                 browniePoints: 0,
                                 q3Score: 0,
                                 questionsCompleted: 0,
-                                submittedWeeks: []
+                                submittedWeeks: [],
+                                totalSubmissionTimeMs: 0,
+                                timedSubmissionsCount: 0
                             };
                         }
 
@@ -98,6 +100,14 @@ const Leaderboard = () => {
                         if (q2 > 0) aggregator[email].questionsCompleted++;
                         if (q3 > 0) aggregator[email].questionsCompleted++;
 
+                        // Track submission speed for 6th tie-breaker (prefer elapsed ms from week start, fallback to epoch ms)
+                        const rawTiming = submission.submissionOffsetMs ?? submission.submittedAtMs;
+                        const timingMs = rawTiming != null ? Number(rawTiming) : NaN;
+                        if (Number.isFinite(timingMs) && timingMs >= 0) {
+                            aggregator[email].totalSubmissionTimeMs += timingMs;
+                            aggregator[email].timedSubmissionsCount++;
+                        }
+
                         if (submission.name) aggregator[email].name = submission.name;
                     });
                 });
@@ -117,7 +127,11 @@ const Leaderboard = () => {
                             break;
                         }
                     }
-                    return { ...p, streak };
+                    const avgSubmissionTimeMs = p.timedSubmissionsCount > 0
+                        ? p.totalSubmissionTimeMs / p.timedSubmissionsCount
+                        : Number.POSITIVE_INFINITY;
+
+                    return { ...p, streak, avgSubmissionTimeMs };
                 });
 
                 // --- 5. SORTING ---
@@ -126,7 +140,9 @@ const Leaderboard = () => {
                     if (b.browniePoints !== a.browniePoints) return b.browniePoints - a.browniePoints;
                     if (b.q3Score !== a.q3Score) return b.q3Score - a.q3Score;
                     if (b.questionsCompleted !== a.questionsCompleted) return b.questionsCompleted - a.questionsCompleted;
-                    return b.streak - a.streak;
+                    if (b.streak !== a.streak) return b.streak - a.streak;
+                    // 6th Tie-Breaker: Faster submitter ranks higher (lower elapsed submission time wins)
+                    return a.avgSubmissionTimeMs - b.avgSubmissionTimeMs;
                 });
 
                 const ranked = processed.map((p, index) => ({

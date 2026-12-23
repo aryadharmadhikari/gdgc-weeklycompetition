@@ -128,3 +128,35 @@ export function applyProgressivePenalty({ rawScores, isPlagiarized, priorStrikes
         reasons
     };
 }
+
+/**
+ * Convert a Firestore Timestamp / Date / ISO string / epoch number to epoch milliseconds.
+ */
+export function toMillisSafe(value) {
+    if (value == null) return null;
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value?.toMillis === 'function') return value.toMillis();
+    if (typeof value?._seconds === 'number') {
+        return value._seconds * 1000 + Math.floor((value._nanoseconds || 0) / 1e6);
+    }
+    if (typeof value?.seconds === 'number') {
+        return value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1e6);
+    }
+    const parsed = new Date(value).getTime();
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Compute submission timestamp and elapsed time since week start (for Tie-Breaker #6).
+ */
+export function computeSubmissionTiming(submittedAt, weekStartDate) {
+    const submittedAtMs = toMillisSafe(submittedAt);
+    const weekStartMs = toMillisSafe(weekStartDate);
+    if (submittedAtMs == null) {
+        return { submittedAtMs: null, submissionOffsetMs: null };
+    }
+    const submissionOffsetMs = weekStartMs != null
+        ? Math.max(0, submittedAtMs - weekStartMs)
+        : null;
+    return { submittedAtMs, submissionOffsetMs };
+}

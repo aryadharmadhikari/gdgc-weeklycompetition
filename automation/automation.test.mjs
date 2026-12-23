@@ -13,7 +13,8 @@ import {
 import {
     clampRawScores,
     determinePlagiarismVerdict,
-    applyProgressivePenalty
+    applyProgressivePenalty,
+    computeSubmissionTiming
 } from './scoring.mjs';
 import {
     extractJsonObject,
@@ -323,4 +324,22 @@ test('isWeekClosed returns true only after startDate + 7 days for visible weeks'
     assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-10T12:00:00Z' }, now), true);
     assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-20T12:00:00Z' }, now), false);
     assert.equal(isWeekClosed({ isVisible: false, startDate: '2026-12-01T12:00:00Z' }, now), false);
+});
+
+test('computeSubmissionTiming ranks faster submitter with lower offset for Tie-Breaker #6', () => {
+    const weekStart = '2026-12-20T00:00:00Z';
+    const fast = computeSubmissionTiming(
+        { toMillis: () => new Date('2026-12-20T01:30:00Z').getTime() },
+        weekStart
+    );
+    const slow = computeSubmissionTiming(
+        { toMillis: () => new Date('2026-12-21T05:00:00Z').getTime() },
+        weekStart
+    );
+
+    assert.equal(fast.submissionOffsetMs, 90 * 60 * 1000);
+    assert.ok(fast.submissionOffsetMs < slow.submissionOffsetMs);
+
+    const missing = computeSubmissionTiming(null, weekStart);
+    assert.deepEqual(missing, { submittedAtMs: null, submissionOffsetMs: null });
 });

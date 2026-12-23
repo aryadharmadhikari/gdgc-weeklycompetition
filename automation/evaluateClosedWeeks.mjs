@@ -9,7 +9,7 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { detectWeekPeerPlagiarism } from './plagiarism.mjs';
 import { evaluateSubmissionWithAI } from './llm.mjs';
-import { determinePlagiarismVerdict, applyProgressivePenalty } from './scoring.mjs';
+import { determinePlagiarismVerdict, applyProgressivePenalty, computeSubmissionTiming } from './scoring.mjs';
 
 const WEEKS_COLLECTION = 'weeks';
 const SUBMISSIONS_COLLECTION = 'submissions';
@@ -225,6 +225,8 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
             totalFlagged++;
         }
 
+        const timing = computeSubmissionTiming(sub.submittedAt, weekData.startDate);
+
         leaderboardUsers.push({
             email,
             name: sub.student_name || userDoc.name || 'Unknown Participant',
@@ -232,6 +234,8 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
             q2_score: penalized.finalScores.q2_score,
             q3_score: penalized.finalScores.q3_score,
             total_score: penalized.finalScores.total_score,
+            submittedAtMs: timing.submittedAtMs,
+            submissionOffsetMs: timing.submissionOffsetMs,
             plagiarismFlag: penalized.plagiarismFlag,
             disqualified: penalized.disqualified,
             penaltyApplied: penalized.penaltyApplied

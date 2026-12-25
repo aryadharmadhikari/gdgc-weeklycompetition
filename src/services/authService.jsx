@@ -3,8 +3,9 @@ import { auth, googleProvider, db } from "../firebase/config";
 import { signInWithPopup, signOut } from "firebase/auth";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 
-// Helper: Determine branch from email
+// DBIT emails start with a branch digit. Other addresses say nothing about branch.
 export const deriveBranchFromEmail = (email) => {
+    if (!email.endsWith('@dbit.in')) return 'Other';
     const firstChar = email.charAt(0);
     switch(firstChar) {
         case '1': return 'EXTC';
@@ -15,19 +16,11 @@ export const deriveBranchFromEmail = (email) => {
     }
 };
 
-// 1. Handle the Google Popup and Domain Check
+// 1. Handle the Google Popup
 export const loginWithGoogle = async () => {
     try {
         const result = await signInWithPopup(auth, googleProvider);
-        const user = result.user;
-
-        // 🛑 DOMAIN CHECK
-        if (!user.email.endsWith('@dbit.in')) {
-            await signOut(auth);
-            throw new Error("Access Restricted: Please use your college (@dbit.in) email.");
-        }
-
-        return user;
+        return result.user;
     } catch (error) {
         console.error("Auth Service Error:", error);
         throw error;
@@ -35,7 +28,7 @@ export const loginWithGoogle = async () => {
 };
 
 // 2. Save the new user's full profile
-export const registerNewUser = async (user, selectedYear) => {
+export const registerNewUser = async (user, { year, college }) => {
     const detectedBranch = deriveBranchFromEmail(user.email);
 
     const userRef = doc(db, "users", user.email);
@@ -45,13 +38,14 @@ export const registerNewUser = async (user, selectedYear) => {
         name: user.displayName,
         email: user.email,
         role: "student",          // ⚠️ NOTE: You might want to change this to "student" for production!
-        collegeYear: selectedYear,
+        college,
+        collegeYear: year,
         branch: detectedBranch,
         score: 0,
         createdAt: serverTimestamp(),
     });
 
-    return { ...user, branch: detectedBranch, collegeYear: selectedYear };
+    return { ...user, branch: detectedBranch, college, collegeYear: year };
 };
 
 // 3. Sign Out

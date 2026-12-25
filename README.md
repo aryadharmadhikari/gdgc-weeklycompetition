@@ -2,15 +2,15 @@
 
 Welcome to the official frontend repository for the **GDGC DBIT December DSA Bootcamp**.
 
-This web portal serves as the central platform for DBIT students to participate in the bootcamp. It provides access to weekly code explanations, live coding competitions, and a real-time leaderboard to track progress.
+This web portal serves as the central platform for students to participate in the bootcamp. It provides access to weekly code explanations, live coding competitions, and a real-time leaderboard to track progress.
 
-> **⚠️ Access Restriction:** This platform is exclusively for **DBIT Students**. The application utilizes Google OAuth 2.0 to verify that users are signing in with a valid `@dbit.in` email address.
+> **Open to all colleges:** Anyone can sign in with a Google account. New participants choose their college when they register (DBIT is the default).
 
 ---
 
 ## 🌟 Key Features
 
-* **🔐 Institutional Login:** Secure authentication ensuring only verified DBIT students can access the dashboard.
+* **🔐 Google Sign-In:** Students from any college can join with a Google account.
 * **🏆 Live Leaderboard:** A dynamic ranking system that displays contestants sorted by the points scored through their code submissions.
 * **⚔️ Live Coding Competition:** A real-time interface displaying active problem statements for the ongoing competition.
 * **📚 Explanation Hub:** A dedicated section where code breakdowns and logic for weekly DSA topics are displayed.

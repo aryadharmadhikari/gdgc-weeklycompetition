@@ -2,30 +2,55 @@ import React, { useState } from 'react';
 import { useAuth } from '../../contexts/useAuth';
 import { gdgTheme } from '../../theme/gdgctheme';
 
-const YearSelectionModal = () => {
-    const { showYearModal, completeSignup, signOut } = useAuth();
+const DBIT = 'Don Bosco Institute of Technology (DBIT)';
+const OTHER = 'other';
+
+const fieldStyle = { marginBottom: gdgTheme.spacing.lg, textAlign: 'left' };
+const labelStyle = {
+    display: 'block',
+    marginBottom: gdgTheme.spacing.sm,
+    fontWeight: gdgTheme.typography.primary.weights.bold,
+    color: gdgTheme.colors.text.primary
+};
+const inputStyle = {
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '12px',
+    borderRadius: gdgTheme.borderRadius.medium,
+    border: '1px solid #ccc',
+    fontSize: '1rem',
+    backgroundColor: gdgTheme.colors.background.secondary,
+    fontFamily: gdgTheme.typography.primary.family,
+    color: gdgTheme.colors.text.primary
+};
+
+const SignupModal = () => {
+    const { showSignupModal, completeSignup, signOut } = useAuth();
     const [year, setYear] = useState('FE');
+    const [isOtherCollege, setIsOtherCollege] = useState(false);
+    const [otherCollege, setOtherCollege] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState('');
 
-    if (!showYearModal) return null;
+    if (!showSignupModal) return null;
 
-    const handleSave = async () => {
+    const handleSave = async (e) => {
+        e.preventDefault();
+        const college = isOtherCollege ? otherCollege.trim() : DBIT;
+        if (!college) {
+            setError('Please enter your college name.');
+            return;
+        }
         setIsSubmitting(true);
         setError('');
         try {
-            await completeSignup(year);
+            await completeSignup({ year, college });
         } catch {
             setError('Could not save your profile. Please try again.');
         } finally {
             setIsSubmitting(false);
         }
     };
-
-    // Safety check
-    if (!gdgTheme || !gdgTheme.colors) {
-        return null;
-    }
 
     return (
         <div style={{
@@ -34,7 +59,7 @@ const YearSelectionModal = () => {
             display: 'flex', justifyContent: 'center', alignItems: 'center',
             zIndex: 9999
         }}>
-            <div style={{
+            <form onSubmit={handleSave} style={{
                 backgroundColor: gdgTheme.colors.background.primary,
                 padding: gdgTheme.spacing.xl,
                 borderRadius: gdgTheme.borderRadius.xl,
@@ -58,37 +83,46 @@ const YearSelectionModal = () => {
                     lineHeight: '1.5'
                 }}>
                     We noticed this is your first time here.<br/>
-                    <strong>Please select your current year.</strong>
+                    <strong>Tell us where you study.</strong>
                 </p>
 
-                <div style={{ marginBottom: gdgTheme.spacing.lg, textAlign: 'left' }}>
-                    <label style={{
-                        display: 'block',
-                        marginBottom: gdgTheme.spacing.sm,
-                        // ✅ FIXED: Added .primary
-                        fontWeight: gdgTheme.typography.primary.weights.bold,
-                        color: gdgTheme.colors.text.primary
-                    }}>
-                        Year of Engineering
-                    </label>
+                <div style={fieldStyle}>
+                    <label htmlFor="signup-college" style={labelStyle}>College</label>
                     <select
+                        id="signup-college"
+                        value={isOtherCollege ? OTHER : DBIT}
+                        onChange={(e) => setIsOtherCollege(e.target.value === OTHER)}
+                        style={inputStyle}
+                    >
+                        <option value={DBIT}>{DBIT}</option>
+                        <option value={OTHER}>Other college</option>
+                    </select>
+                    {isOtherCollege && (
+                        <input
+                            aria-label="College name"
+                            autoFocus
+                            required
+                            maxLength={100}
+                            placeholder="Enter your college name"
+                            value={otherCollege}
+                            onChange={(e) => setOtherCollege(e.target.value)}
+                            style={{ ...inputStyle, marginTop: gdgTheme.spacing.sm }}
+                        />
+                    )}
+                </div>
+
+                <div style={fieldStyle}>
+                    <label htmlFor="signup-year" style={labelStyle}>Year of study</label>
+                    <select
+                        id="signup-year"
                         value={year}
                         onChange={(e) => setYear(e.target.value)}
-                        style={{
-                            width: '100%',
-                            padding: '12px',
-                            borderRadius: gdgTheme.borderRadius.medium,
-                            border: `1px solid #ccc`,
-                            fontSize: '1rem',
-                            backgroundColor: gdgTheme.colors.background.secondary,
-                            fontFamily: gdgTheme.typography.primary.family,
-                            color: gdgTheme.colors.text.primary
-                        }}
+                        style={inputStyle}
                     >
-                        <option value="FE">FE (First Year)</option>
-                        <option value="SE">SE (Second Year)</option>
-                        <option value="TE">TE (Third Year)</option>
-                        <option value="BE">BE (Fourth Year)</option>
+                        <option value="FE">First year</option>
+                        <option value="SE">Second year</option>
+                        <option value="TE">Third year</option>
+                        <option value="BE">Fourth year</option>
                     </select>
                 </div>
 
@@ -97,7 +131,7 @@ const YearSelectionModal = () => {
                 )}
 
                 <button
-                    onClick={handleSave}
+                    type="submit"
                     disabled={isSubmitting}
                     style={{
                         backgroundColor: gdgTheme.colors.primary.blue,
@@ -116,6 +150,7 @@ const YearSelectionModal = () => {
                     {isSubmitting ? 'Saving Profile...' : 'Complete Registration'}
                 </button>
                 <button
+                    type="button"
                     onClick={signOut}
                     disabled={isSubmitting}
                     style={{
@@ -128,9 +163,9 @@ const YearSelectionModal = () => {
                 >
                     Sign out
                 </button>
-            </div>
+            </form>
         </div>
     );
 };
 
-export default YearSelectionModal;
+export default SignupModal;

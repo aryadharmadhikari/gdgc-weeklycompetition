@@ -13,15 +13,15 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [pendingUser, setPendingUser] = useState(null);
-    const showYearModal = pendingUser !== null;
+    const showSignupModal = pendingUser !== null;
 
     // The auth listener below loads the profile or starts registration.
     const signIn = () => loginWithGoogle();
 
-    const completeSignup = async (selectedYear) => {
+    const completeSignup = async (details) => {
         if (!pendingUser) return;
         try {
-            const fullUser = await registerNewUser(pendingUser, selectedYear);
+            const fullUser = await registerNewUser(pendingUser, details);
             setUser(fullUser);
             setPendingUser(null);
         } catch (error) {
@@ -36,11 +36,6 @@ export const AuthProvider = ({ children }) => {
         const loadUser = async (currentUser) => {
             setPendingUser(null);
             if (!currentUser) {
-                setUser(null);
-                return;
-            }
-            if (!currentUser.email?.endsWith('@dbit.in')) {
-                await logoutUser();
                 setUser(null);
                 return;
             }
@@ -70,7 +65,7 @@ export const AuthProvider = ({ children }) => {
         isAuthenticated: !!user,
         signIn,
         signOut,
-        showYearModal,
+        showSignupModal,
         completeSignup
     };
 

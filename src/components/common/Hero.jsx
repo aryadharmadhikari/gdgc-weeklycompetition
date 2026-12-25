@@ -198,7 +198,7 @@ const Hero = () => {
                                 fontWeight: 400,
                                 letterSpacing: '0.3px'
                             }}>
-                                Sign in with your <strong style={{color: '#8AB4F8'}}>@dbit.in</strong> email to join competitions
+                                Open to all colleges. Sign in with Google to join.
                             </span>
                         </div>
                     )}

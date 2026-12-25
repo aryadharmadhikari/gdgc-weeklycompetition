@@ -58,7 +58,7 @@ const Header = () => {
     const handleLiveQuizClick = (e) => {
         if (!isAuthenticated) {
             e.preventDefault();
-            setError('Please sign in with your DBIT Gmail to access Live Competition');
+            setError('Please sign in to access Live Competition');
             setTimeout(() => setError(null), 3000);
             return;
         }

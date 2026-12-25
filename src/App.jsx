@@ -4,7 +4,7 @@ import { gdgTheme } from './theme/gdgctheme';
 import Home from './pages/Landing.jsx';
 
 // IMPORT THE NEW MODAL
-import YearSelectionModal from './components/auth/YearSelectionModal';
+import SignupModal from './components/auth/SignupModal';
 
 const LiveQuiz = lazy(() => import('./pages/LiveQuiz'));
 const Leaderboard = lazy(() => import('./pages/Leaderboard'));
@@ -20,7 +20,7 @@ function App() {
 
                     {/* PLACE THE MODAL HERE */}
                     {/* It will be invisible unless a new user is signing up */}
-                    <YearSelectionModal />
+                    <SignupModal />
 
                     <main style={{ flex: 1 }}>
                         <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>Loading...</div>}>

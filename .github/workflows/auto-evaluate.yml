@@ -48,6 +48,8 @@ jobs:
 
       - name: Run automated AI + plagiarism evaluation
         env:
+          # Week start dates are stored as local time without an offset. Runners default to UTC.
+          TZ: Asia/Kolkata
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}

@@ -4,7 +4,6 @@ import {
     FaLayerGroup, 
     FaExclamationTriangle, 
     FaQuestionCircle,
-    FaPenFancy,
     FaCheckCircle 
 } from 'react-icons/fa';
 
@@ -119,21 +118,6 @@ const Rulebook = () => {
                         min-width: 0; 
                     }
 
-                    .rb-score-box-featured {
-                        flex: 2;
-                        display: flex;
-                        flex-direction: column;
-                        align-items: center;
-                        justify-content: center;
-                        padding: 20px;
-                        background-color: #fffcf0;
-                        border: 2px solid ${colors.yellow};
-                        border-radius: 12px;
-                        box-shadow: 0 4px 12px rgba(251, 188, 4, 0.15);
-                        text-align: center;
-                        min-width: 0;
-                    }
-
                     /* --- WATERMARK ENGINE --- */
                     .rb-watermark {
                         position: absolute;
@@ -226,7 +210,7 @@ const Rulebook = () => {
                             flex-direction: column;
                             width: 100%;
                         }
-                        .rb-score-box, .rb-score-box-featured {
+                        .rb-score-box {
                             width: 100%;
                             flex: none; 
                             box-sizing: border-box;
@@ -255,7 +239,7 @@ const Rulebook = () => {
             <div className="rb-container">
                 {/* HEADER */}
                 <header className="rb-header">
-                    <div style={styles.headerMeta}>OFFICIAL COMPETITION PROTOCOLS • 2025-26</div>
+                    <div style={styles.headerMeta}>OFFICIAL COMPETITION PROTOCOLS • 2026-27</div>
                     <h1 className="rb-title">
                         The Rulebook<span style={{color: colors.blue}}>.</span>
                     </h1>
@@ -309,7 +293,7 @@ const Rulebook = () => {
 
                     {/* --- CARD 2: STRUCTURED STRATEGY --- */}
                     <div className="rb-card">
-                        <div className="rb-watermark">03</div>
+                        <div className="rb-watermark">04</div>
 
                         <div className="rb-content-layer">
                             {/* NEW: Sequence Tag */}
@@ -317,29 +301,29 @@ const Rulebook = () => {
 
                             <h3 style={styles.cardTitle}>
                                 <FaLayerGroup style={{...styles.icon, color: colors.dark}} /> 
-                                Structure Strategy
+                                The Questions
                             </h3>
                             <p style={styles.bodyText}>
-                                The challenge is designed as a ladder. Follow this sequence for maximum efficiency:
+                                Each week has <strong>four questions</strong>.
                             </p>
-                            
+
                             <ul className="rb-list">
                                 <li className="rb-list-item">
                                     <FaCheckCircle className="rb-list-icon" />
                                     <span>
-                                        <strong>Start with Basics:</strong> Questions 1 & 2 are strictly prerequisites.
+                                        <strong>Any order:</strong> Start with whichever question you like.
                                     </span>
                                 </li>
                                 <li className="rb-list-item">
                                     <FaCheckCircle className="rb-list-icon" />
                                     <span>
-                                        <strong>Build Logic:</strong> Solving the first two unlocks the pattern for the final problem.
+                                        <strong>Equal marks:</strong> Every question counts the same.
                                     </span>
                                 </li>
                                 <li className="rb-list-item">
                                     <FaCheckCircle className="rb-list-icon" />
                                     <span>
-                                        <strong>Question 3:</strong> Attempt this only after verifying the previous outputs.
+                                        <strong>Question 4:</strong> Required to submit, with a short explanation of your logic.
                                     </span>
                                 </li>
                             </ul>
@@ -348,7 +332,7 @@ const Rulebook = () => {
 
                     {/* --- CARD 3: SCORING BLUEPRINT --- */}
                     <div className="rb-scoring-card">
-                        <div className="rb-watermark">10</div>
+                        <div className="rb-watermark">20</div>
                         
                         <div className="rb-content-layer">
                             {/* NEW: Sequence Tag */}
@@ -358,32 +342,20 @@ const Rulebook = () => {
                                 Scoring Blueprint
                             </h3>
                             <p style={{...styles.bodyText, marginBottom: '24px'}}>
-                                Total: <strong>10 Marks</strong> per week. Breakdown below:
+                                Total: <strong>20 Marks</strong> per week, 5 for each question.
                             </p>
 
                             <div className="rb-score-grid">
-                                <div className="rb-score-box">
-                                    <span style={styles.scoreCircle}>1</span>
-                                    <span style={styles.scoreLabel}>Question 1</span>
-                                </div>
-                                <div className="rb-score-box">
-                                    <span style={styles.scoreCircle}>1</span>
-                                    <span style={styles.scoreLabel}>Question 2</span>
-                                </div>
-                                <div className="rb-score-box-featured">
-                                    <div style={styles.featuredHeader}>
-                                        <span style={styles.scoreCircleGold}>8</span>
-                                        <span style={styles.scoreLabelFeatured}>Question 3</span>
+                                {[1, 2, 3, 4].map((number) => (
+                                    <div key={number} className="rb-score-box">
+                                        <span style={styles.scoreCircle}>5</span>
+                                        <span style={styles.scoreLabel}>Question {number}</span>
                                     </div>
-                                    <div style={styles.mandatoryBlock}>
-                                        <FaPenFancy style={{fontSize:'0.8rem', marginRight:'6px'}}/>
-                                        Explanation Mandatory
-                                    </div>
-                                    <p style={styles.scoreFinePrint}>
-                                        Full marks require detailed logic explanation.
-                                    </p>
-                                </div>
+                                ))}
                             </div>
+                            <p style={{...styles.noteText, marginBottom: 0}}>
+                                For Question 4, 3 marks are for the code and 2 are for the explanation.
+                            </p>
                         </div>
                     </div>
 
@@ -579,50 +551,6 @@ const styles = {
         fontSize: '0.9rem',
         color: colors.gray,
         fontWeight: '600'
-    },
-    featuredHeader: {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '8px',
-        marginBottom: '12px'
-    },
-    scoreCircleGold: {
-        width: '50px',
-        height: '50px',
-        borderRadius: '50%',
-        backgroundColor: colors.yellow,
-        color: colors.dark,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: '1.5rem',
-        fontWeight: '800'
-    },
-    scoreLabelFeatured: {
-        fontSize: '1.2rem',
-        fontWeight: '800',
-        color: colors.dark
-    },
-    mandatoryBlock: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'rgba(234, 67, 53, 0.1)',
-        color: '#c5221f',
-        padding: '4px 8px',
-        borderRadius: '4px',
-        fontSize: '0.75rem',
-        fontWeight: '700',
-        textTransform: 'uppercase',
-        marginBottom: '8px',
-        whiteSpace: 'nowrap'
-    },
-    scoreFinePrint: {
-        fontSize: '0.85rem',
-        color: colors.gray,
-        margin: 0,
-        lineHeight: '1.4'
     },
 
     // ALERTS & FOOTER

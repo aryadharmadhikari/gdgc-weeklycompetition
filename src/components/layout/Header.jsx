@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { gdgTheme } from '../../theme/gdgctheme';
-import gdgLogo from '../../assets/images/light_gdgdbit_logo.jpg';
+import gdgLogo from '../../assets/images/light_gdgdbit_logo.webp';
 import { useAuth } from '../../contexts/useAuth';
 
 const Header = () => {
@@ -58,7 +58,7 @@ const Header = () => {
     const handleLiveQuizClick = (e) => {
         if (!isAuthenticated) {
             e.preventDefault();
-            setError('Please sign in with your DBIT Gmail to access Live Competition');
+            setError('Please sign in to access Live Competition');
             setTimeout(() => setError(null), 3000);
             return;
         }

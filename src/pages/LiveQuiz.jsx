@@ -1,23 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import './LiveQuiz.css';
 import { useAuth } from '../contexts/useAuth';
-import AdminPanel from '../Admin/AdminPanel';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 
-import { getQuizWeeks, submitQuizWeek, getUserSubmission} from '../services/quizService';
+import { getQuizWeeks, submitQuizWeek, getUserSubmission, getWeekDeadline, isWeekExpired, WeekClosedError } from '../services/quizService';
 
-// --- HELPER FUNCTION ---
-const isWeekExpired = (weekData) => {
-    if (!weekData || !weekData.startDate) return false;
-
-    const start = new Date(weekData.startDate);
-    const deadline = new Date(start);
-    deadline.setDate(start.getDate() + 7);
-
-    return new Date() > deadline;
-};
+const AdminPanel = lazy(() => import('../Admin/AdminPanel'));
 
 const CodeEditor = ({ code, setCode, lang, setLang }) => {
     const languages = ['c', 'python', 'java', 'c++', 'javascript'];
@@ -100,7 +90,7 @@ const ExplanationBox = ({ explanation, setExplanation }) => (
     </div>
 );
 
-const QuestionAccordion = ({ question, solution, onSolutionChange, qna, onQnaChange, explanation, onExplanationChange, isOpen, onClick, index }) => (
+const QuestionAccordion = ({ question, solution, onSolutionChange, qna, onQnaChange, explanation, onExplanationChange, isOpen, onClick, needsExplanation }) => (
     <div className={`question-card ${question.isMaster ? 'master-question' : ''}`}>
         <div className="question-header" onClick={onClick}>
             <h3>{question.title} {question.isMaster && <span className="master-tag">(Mandatory)</span>}</h3>
@@ -116,8 +106,7 @@ const QuestionAccordion = ({ question, solution, onSolutionChange, qna, onQnaCha
                     lang={solution.lang} setLang={(l) => onSolutionChange(question.id, { ...solution, lang: l })}
                 />
 
-                {/* Render ExplanationBox ONLY for the 3rd question (index 2) */}
-                {index === 2 && (
+                {needsExplanation && (
                     <ExplanationBox
                         explanation={explanation}
                         setExplanation={(val) => onExplanationChange(question.id, val)}
@@ -130,9 +119,26 @@ const QuestionAccordion = ({ question, solution, onSolutionChange, qna, onQnaCha
     </div>
 );
 
+// The final question's logic explanation is stored inside its qna field, before this marker.
+const EXPLANATION_SEPARATOR = '|||EXPL|||';
+
+const parseSubmission = (submission) => {
+    const parsed = { solutions: {}, qna: {}, explanations: {} };
+    submission.solutions.forEach(({ questionId, code, language, qna }) => {
+        parsed.solutions[questionId] = { code, lang: language };
+        if (qna?.includes(EXPLANATION_SEPARATOR)) {
+            [parsed.explanations[questionId], parsed.qna[questionId]] = qna.split(EXPLANATION_SEPARATOR);
+        } else {
+            parsed.qna[questionId] = qna;
+        }
+    });
+    return parsed;
+};
+
 // --- MAIN COMPONENT ---
 const LiveQuiz = () => {
     const { user } = useAuth();
+    const userEmail = user?.email;
     const navigate = useNavigate();
 
     const [showAdminPanel, setShowAdminPanel] = useState(false);
@@ -142,7 +148,8 @@ const LiveQuiz = () => {
 
     const [allQuestions, setAllQuestions] = useState({});
     const [selectedWeek, setSelectedWeek] = useState(null);
-    const [currentQuestions, setCurrentQuestions] = useState([]);
+    const [loadingSubmission, setLoadingSubmission] = useState(false);
+    const [submissionCheckFailed, setSubmissionCheckFailed] = useState(false);
     const [alreadySubmitted, setAlreadySubmitted] = useState(false);
 
     const [openQuestionId, setOpenQuestionId] = useState(null);
@@ -169,7 +176,6 @@ const LiveQuiz = () => {
                 setSelectedWeek(prev => (prev && data[prev] ? prev : sortedWeeks[0]));
             } else {
                 setSelectedWeek(null);
-                setCurrentQuestions([]);
             }
         } catch (err) {
             console.error("Failed to load quiz data", err);
@@ -180,79 +186,54 @@ const LiveQuiz = () => {
     }, []);
 
     useEffect(() => {
-        if (user) {
+        if (userEmail) {
             fetchWeeks();
         } else {
             setLoading(false);
         }
-    }, [user, fetchWeeks]);
+    }, [userEmail, fetchWeeks]);
 
-    const handleAdminClose = () => {
-        setShowAdminPanel(false);
-        fetchWeeks();
-    };
+    const currentWeekData = allQuestions[selectedWeek];
+    const currentQuestions = currentWeekData?.questions || [];
 
-    // Update current questions when selected week changes
+    // 3. LOAD THIS STUDENT'S PREVIOUS ANSWERS
     useEffect(() => {
-        if (selectedWeek && allQuestions[selectedWeek]) {
-            setCurrentQuestions(allQuestions[selectedWeek].questions || []);
+        if (!currentWeekData || !userEmail) return;
+
+        // Ignore a slow response if the student has moved to another week.
+        let isStale = false;
+
+        const loadPreviousSubmission = async () => {
             setOpenQuestionId(null);
             setError('');
-        } else {
-            setCurrentQuestions([]);
-        }
-    }, [selectedWeek, allQuestions]);
+            setAlreadySubmitted(false);
+            setSubmissionCheckFailed(false);
+            setSolutions({});
+            setQnaMessages({});
+            setExplanations({});
+            setLoadingSubmission(true);
 
-    useEffect(() => {
-        const loadWeekData = async () => {
-            if (selectedWeek && allQuestions[selectedWeek]) {
-                setCurrentQuestions(allQuestions[selectedWeek].questions || []);
-                setOpenQuestionId(null);
-                setError('');
+            try {
+                const submission = await getUserSubmission(userEmail, selectedWeek);
+                if (isStale || !submission?.solutions) return;
 
-                setAlreadySubmitted(false);
-                setSolutions({});
-                setQnaMessages({});
-                setExplanations({});
-
-                if (user) {
-                    setLoading(true);
-                    // Updated to handle the new return structure (full object)
-                    const submissionData = await getUserSubmission(user.email, selectedWeek);
-
-                    if (submissionData && submissionData.solutions) {
-                        setAlreadySubmitted(true);
-                        const prevSolutions = {};
-                        const prevQna = {};
-                        const prevExplanations = {};
-
-                        submissionData.solutions.forEach(sol => {
-                            prevSolutions[sol.questionId] = {
-                                code: sol.code,
-                                lang: sol.language
-                            };
-
-                            // Logic to extract explanation from qna if it exists
-                            if (sol.qna && sol.qna.includes('|||EXPL|||')) {
-                                const parts = sol.qna.split('|||EXPL|||');
-                                prevExplanations[sol.questionId] = parts[0];
-                                prevQna[sol.questionId] = parts[1];
-                            } else {
-                                prevQna[sol.questionId] = sol.qna;
-                            }
-                        });
-
-                        setSolutions(prevSolutions);
-                        setQnaMessages(prevQna);
-                        setExplanations(prevExplanations);
-                    }
-                    setLoading(false);
-                }
+                const previous = parseSubmission(submission);
+                setAlreadySubmitted(true);
+                setSolutions(previous.solutions);
+                setQnaMessages(previous.qna);
+                setExplanations(previous.explanations);
+            } catch {
+                if (isStale) return;
+                setSubmissionCheckFailed(true);
+                setError("Could not check for a previous submission. Refresh before you submit.");
+            } finally {
+                if (!isStale) setLoadingSubmission(false);
             }
         };
 
-        loadWeekData();
-    }, [selectedWeek, allQuestions, user]);
+        loadPreviousSubmission();
+        return () => { isStale = true; };
+    }, [selectedWeek, currentWeekData, userEmail]);
 
     const handleSolutionChange = (questionId, newSolution) => {
         setSolutions(prev => ({ ...prev, [questionId]: newSolution }));
@@ -271,8 +252,9 @@ const LiveQuiz = () => {
     };
 
     // --- EXPIRATION CHECK ---
-    const currentWeekData = allQuestions[selectedWeek];
     const isExpired = isWeekExpired(currentWeekData);
+    const deadlineText = getWeekDeadline(currentWeekData)
+        ?.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
     const handleSubmit = async () => {
         if (!user) return;
@@ -292,13 +274,16 @@ const LiveQuiz = () => {
             return;
         }
 
-        // 2. Validate Explanation for 3rd Question (Index 2)
-        if (currentQuestions.length > 2) {
-            const thirdQuestion = currentQuestions[2];
-            const expl = explanations[thirdQuestion.id] || '';
-            if (!expl.trim()) {
-                setError(`Error: Please provide an explanation for Question 3 (${thirdQuestion.title}).`);
-                setOpenQuestionId(thirdQuestion.id);
+        // 2. Validate the explanation on the final question
+        const finalQuestion = currentQuestions[currentQuestions.length - 1];
+        if (!explanations[finalQuestion.id]?.trim()) {
+            setError(`Error: Please provide an explanation for Question ${currentQuestions.length} (${finalQuestion.title}).`);
+            setOpenQuestionId(finalQuestion.id);
+            return;
+        }
+
+        if (submissionCheckFailed) {
+            if (!window.confirm("We could not check for a previous submission. If you already submitted, this will overwrite it. Continue?")) {
                 return;
             }
         }
@@ -316,10 +301,9 @@ const LiveQuiz = () => {
             const formattedSolutions = currentQuestions.map((q, index) => {
                 let finalQna = qnaMessages[q.id] || '';
 
-                // Append explanation to QnA for the 3rd question to save it
-                if (index === 2) {
+                if (index === currentQuestions.length - 1) {
                     const expl = explanations[q.id] || '';
-                    finalQna = `${expl}|||EXPL|||${finalQna}`;
+                    finalQna = `${expl}${EXPLANATION_SEPARATOR}${finalQna}`;
                 }
 
                 return {
@@ -348,7 +332,7 @@ const LiveQuiz = () => {
 
         } catch (err) {
             console.error(err);
-            setError("Failed to submit. Please check connection.");
+            setError(err instanceof WeekClosedError ? err.message : "Failed to submit. Please check connection.");
         } finally {
             setIsSubmitting(false);
         }
@@ -364,11 +348,13 @@ const LiveQuiz = () => {
                 <div className="quiz-content">
 
                     {showAdminPanel && (
-                        <AdminPanel
-                            pageType="Quiz"
-                            onClose={handleAdminClose}
-                            onWeeksUpdated={fetchWeeks}
-                        />
+                        <Suspense fallback={null}>
+                            <AdminPanel
+                                pageType="Quiz"
+                                onClose={() => setShowAdminPanel(false)}
+                                onWeeksUpdated={fetchWeeks}
+                            />
+                        </Suspense>
                     )}
 
                     <div className="quiz-header-controls">
@@ -399,13 +385,15 @@ const LiveQuiz = () => {
                     </nav>
 
                     <p className="quiz-subtitle">
-                        Select a week to view questions. The final question of each week is mandatory.
+                        Select a week to view questions. The final question needs a short explanation of your logic.
                     </p>
 
                     {error && <div className="quiz-error-message">{error}</div>}
 
                     <div className="questions-container">
-                        {currentQuestions.length > 0 ? (
+                        {loadingSubmission ? (
+                            <div style={{textAlign:'center', padding:'2rem', color:'#666'}}>Loading questions...</div>
+                        ) : currentQuestions.length > 0 ? (
                             currentQuestions.map((question, index) => {
                                 const solution = solutions[question.id] || { code: '', lang: 'c' };
                                 const qna = qnaMessages[question.id] || '';
@@ -413,7 +401,7 @@ const LiveQuiz = () => {
                                 return (
                                     <QuestionAccordion
                                         key={question.id}
-                                        index={index}
+                                        needsExplanation={index === currentQuestions.length - 1}
                                         question={question}
                                         solution={solution}
                                         onSolutionChange={handleSolutionChange}
@@ -428,7 +416,9 @@ const LiveQuiz = () => {
                             })
                         ) : (
                             <div style={{textAlign:'center', padding:'2rem', color:'#666'}}>
-                                No questions found for Week {selectedWeek}.
+                                {selectedWeek
+                                    ? `No questions found for Week ${selectedWeek}.`
+                                    : 'No competition is live yet. Check back soon.'}
                             </div>
                         )}
                     </div>
@@ -439,8 +429,8 @@ const LiveQuiz = () => {
                             {currentWeekData?.startDate && (
                                 <div style={{textAlign: 'center', marginBottom: '1rem', color: isExpired ? 'red' : 'green', fontWeight: 'bold'}}>
                                     {isExpired
-                                        ? `Competition Closed (Ended ${new Date(new Date(currentWeekData.startDate).setDate(new Date(currentWeekData.startDate).getDate() + 7)).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})})`
-                                        : `Ends on ${new Date(new Date(currentWeekData.startDate).setDate(new Date(currentWeekData.startDate).getDate() + 7)).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}`
+                                        ? `Competition Closed (Ended ${deadlineText})`
+                                        : `Ends on ${deadlineText}`
                                     }
                                 </div>
                             )}
@@ -449,7 +439,7 @@ const LiveQuiz = () => {
                             <button
                                 className="submit-quiz-button"
                                 onClick={handleSubmit}
-                                disabled={isSubmitting || isExpired} // STRICTLY DISABLED IF EXPIRED
+                                disabled={isSubmitting || loadingSubmission || isExpired} // STRICTLY DISABLED IF EXPIRED
                                 style={{
                                     opacity: (isSubmitting || isExpired) ? 0.7 : 1,
                                     cursor: (isSubmitting || isExpired) ? 'not-allowed' : 'pointer',

@@ -1,10 +1,16 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase/config.jsx";
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 import { gdgTheme } from '../theme/gdgctheme';
 import GoogleBrandLines from '../components/common/GoogleBrandLines';
+
+// Counts q1_score, q2_score, ... that earned marks.
+const countSolved = (scores) => Object.entries(scores)
+    .filter(([key, value]) => /^q\d+_score$/.test(key) && Number(value) > 0)
+    .length;
 
 const Leaderboard = () => {
     const [data, setData] = useState([]);
@@ -19,7 +25,7 @@ const Leaderboard = () => {
                 const lbColRef = collection(db, "leaderboard");
                 const lbSnapshot = await getDocs(lbColRef);
                 const aggregator = {};
-                let latestWeekNo = -1;
+                const scoredWeekSet = new Set();
 
                 lbSnapshot.forEach(doc => {
                     // Skip known metadata docs
@@ -57,10 +63,8 @@ const Leaderboard = () => {
                         return;
                     }
 
-                    // --- 2. UPDATE LATEST WEEK ---
-                    if (docWeekNo > latestWeekNo) {
-                        latestWeekNo = docWeekNo;
-                    }
+                    // --- 2. RECORD SCORED WEEK ---
+                    scoredWeekSet.add(docWeekNo);
 
                     // --- 3. AGGREGATE DATA ---
                     weekData.forEach(submission => {
@@ -73,8 +77,6 @@ const Leaderboard = () => {
                                 email: email,
                                 name: submission.name || "Unknown Participant",
                                 totalPoints: 0,
-                                browniePoints: 0,
-                                q3Score: 0,
                                 questionsCompleted: 0,
                                 submittedWeeks: [],
                                 totalSubmissionTimeMs: 0,
@@ -82,25 +84,17 @@ const Leaderboard = () => {
                             };
                         }
 
-                        const q1 = Number(submission.q1_score) || 0;
-                        const q2 = Number(submission.q2_score) || 0;
-                        const q3 = Number(submission.q3_score) || 0;
                         const total = Number(submission.total_score) || 0;
 
                         aggregator[email].totalPoints += total;
-                        aggregator[email].browniePoints += (q1 + q2);
-                        aggregator[email].q3Score += q3;
+                        aggregator[email].questionsCompleted += countSolved(submission);
 
                         // Push the valid week number for streak calculation (disqualified submissions do not earn streak credit)
                         if (!submission.disqualified) {
                             aggregator[email].submittedWeeks.push(docWeekNo);
                         }
 
-                        if (q1 > 0) aggregator[email].questionsCompleted++;
-                        if (q2 > 0) aggregator[email].questionsCompleted++;
-                        if (q3 > 0) aggregator[email].questionsCompleted++;
-
-                        // Track submission speed for 6th tie-breaker (prefer elapsed ms from week start, fallback to epoch ms)
+                        // Track submission speed for the last tie-breaker (prefer elapsed ms from week start, fallback to epoch ms)
                         const rawTiming = submission.submissionOffsetMs ?? submission.submittedAtMs;
                         const timingMs = rawTiming != null ? Number(rawTiming) : NaN;
                         if (Number.isFinite(timingMs) && timingMs >= 0) {
@@ -113,19 +107,16 @@ const Leaderboard = () => {
                 });
 
                 // --- 4. CALCULATE STREAKS ---
+                const scoredWeeks = [...scoredWeekSet].sort((a, b) => b - a);
                 const processed = Object.values(aggregator).map(p => {
                     let streak = 0;
                     const weeksSet = new Set(p.submittedWeeks);
 
-                    // Streak Logic: Check backwards from the LATEST week found
-                    // If Latest is 5, we check 5, then 4, then 3...
-                    // If a user missed Week 5, their streak is 0.
-                    for (let i = latestWeekNo; i >= 1; i--) {
-                        if (weeksSet.has(i)) {
-                            streak++;
-                        } else {
-                            break;
-                        }
+                    // Count back from the latest scored week. Weeks nobody submitted to
+                    // have no leaderboard document, so they do not break a streak.
+                    for (const week of scoredWeeks) {
+                        if (!weeksSet.has(week)) break;
+                        streak++;
                     }
                     const avgSubmissionTimeMs = p.timedSubmissionsCount > 0
                         ? p.totalSubmissionTimeMs / p.timedSubmissionsCount
@@ -137,11 +128,9 @@ const Leaderboard = () => {
                 // --- 5. SORTING ---
                 processed.sort((a, b) => {
                     if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
-                    if (b.browniePoints !== a.browniePoints) return b.browniePoints - a.browniePoints;
-                    if (b.q3Score !== a.q3Score) return b.q3Score - a.q3Score;
                     if (b.questionsCompleted !== a.questionsCompleted) return b.questionsCompleted - a.questionsCompleted;
                     if (b.streak !== a.streak) return b.streak - a.streak;
-                    // 6th Tie-Breaker: Faster submitter ranks higher (lower elapsed submission time wins)
+                    // Last tie-breaker: faster submitter ranks higher (lower elapsed submission time wins)
                     return a.avgSubmissionTimeMs - b.avgSubmissionTimeMs;
                 });
 
@@ -231,7 +220,14 @@ const Leaderboard = () => {
                     .rank-3 { background-color: #FFF0E0; border-left: 4px solid #CD7F32; }
                     .leaderboard-row-container:hover { background-color: #F1F3F4; transition: 0.2s; }
                     .table-scroll-wrapper { overflow-x: auto; width: 100%; padding-bottom: 4px; }
-                    .table-min-width { min-width: 900px; }
+                    .table-min-width { min-width: 640px; }
+                    @media (max-width: 700px) {
+                        .table-min-width { min-width: 0; }
+                        .leaderboard-grid { grid-template-columns: 44px minmax(0, 1fr) 48px 56px 64px; }
+                        .leaderboard-grid .grid-header { padding: 12px 2px; font-size: 0.65rem; letter-spacing: 0; }
+                        .leaderboard-grid .grid-row-item { padding: 14px 2px; font-size: 0.9rem; }
+                        .leaderboard-grid .name-col { padding-left: 8px; }
+                    }
                 `}
             </style>
 
@@ -354,7 +350,7 @@ const Leaderboard = () => {
                                 <div className="leaderboard-grid" style={{ backgroundColor: '#f8f9fa' }}>
                                     <div className="grid-header">Rank</div>
                                     <div className="grid-header name-col">Participant</div>
-                                    <div className="grid-header">Questions</div>
+                                    <div className="grid-header">Solved</div>
                                     <div className="grid-header">Score</div>
                                     <div className="grid-header">Streak</div>
                                 </div>
@@ -388,7 +384,7 @@ const Leaderboard = () => {
                                                     Scores will update here automatically once the weekly submission window closes.
                                                 </p>
                                                 <br />
-                                                <a href="/live-quiz" style={{
+                                                <Link to="/live-quiz" style={{
                                                     display: 'inline-block',
                                                     padding: '12px 24px',
                                                     backgroundColor: '#1a73e8',
@@ -399,7 +395,7 @@ const Leaderboard = () => {
                                                     boxShadow: '0 2px 5px rgba(0,0,0,0.2)'
                                                 }}>
                                                     Go to Submission Page
-                                                </a>
+                                                </Link>
                                             </div>
                                         )}
                                     </div>

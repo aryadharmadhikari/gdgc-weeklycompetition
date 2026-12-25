@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { gdgTheme } from '../../theme/gdgctheme';
-import gdgLogo from '../../assets/images/light_gdgdbit_logo.jpg';
+import gdgLogo from '../../assets/images/light_gdgdbit_logo.webp';
 
 const Footer = () => {
     const currentYear = new Date().getFullYear();

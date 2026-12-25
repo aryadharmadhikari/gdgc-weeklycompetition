@@ -1,31 +1,33 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import './LiveQuiz.css';
 import { useAuth } from '../contexts/useAuth';
-import AdminPanel from '../Admin/AdminPanel';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 import { getSolutionWeeks } from '../services/quizService';
 
-// --- COMPONENT: Read-Only Code Editor ---
-const ReadOnlyCodeEditor = ({ solutions }) => {
-    const [viewLang, setViewLang] = useState('c');
+const AdminPanel = lazy(() => import('../Admin/AdminPanel'));
 
-    const languages = [
-        { id: 'c', label: 'C' },
-        { id: 'python', label: 'Python' },
-        { id: 'java', label: 'Java' },
-        { id: 'c++', label: 'C++' },
-        { id: 'javascript', label: 'JavaScript' }
-    ];
+// --- COMPONENT: Read-Only Code Editor ---
+const LANGUAGES = [
+    { id: 'c', label: 'C' },
+    { id: 'python', label: 'Python' },
+    { id: 'java', label: 'Java' },
+    { id: 'cpp', label: 'C++' },
+    { id: 'javascript', label: 'JavaScript' }
+];
+
+const ReadOnlyCodeEditor = ({ solutions }) => {
+    const [viewLang, setViewLang] = useState(
+        () => LANGUAGES.find(l => solutions?.[l.id])?.id || 'c'
+    );
 
     let displayCode = "// Solution not available.";
 
     if (typeof solutions === 'string') {
         displayCode = solutions;
     } else if (solutions && typeof solutions === 'object') {
-        // Fallback to JS if specific lang missing, or show specific message
-        displayCode = solutions[viewLang] || solutions['c'] || "// No code provided for this language.";
+        displayCode = solutions[viewLang] || "// No code provided for this language.";
     }
 
     return (
@@ -38,7 +40,7 @@ const ReadOnlyCodeEditor = ({ solutions }) => {
                     className="lang-select"
                     style={{cursor: 'pointer'}}
                 >
-                    {languages.map((l) => (
+                    {LANGUAGES.map((l) => (
                         <option key={l.id} value={l.id}>{l.label}</option>
                     ))}
                 </select>
@@ -125,9 +127,11 @@ const Explanations = () => {
     const [selectedWeek, setSelectedWeek] = useState(null);
     const [openQuestionId, setOpenQuestionId] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
 
     const fetchData = useCallback(async () => {
         setLoading(true);
+        setError('');
         try {
             const data = await getSolutionWeeks();
             setAllData(data);
@@ -147,6 +151,7 @@ const Explanations = () => {
             }
         } catch (error) {
             console.error("Failed to load explanations:", error);
+            setError("Failed to load solutions. Please refresh.");
         } finally {
             setLoading(false);
         }
@@ -157,20 +162,11 @@ const Explanations = () => {
         fetchData();
     }, [fetchData]); // Safe to add now because of useCallback
 
-    const handleAdminClose = () => {
-        setShowAdminPanel(false);
-        fetchData();
-    };
-
     const currentQuestions = allData[selectedWeek]?.questions || [];
 
     const handleToggle = (questionId) => {
         setOpenQuestionId(prev => (prev === questionId ? null : questionId));
     };
-
-    console.log("Selected Week:", selectedWeek);
-    console.log("Week Data Object:", allData[selectedWeek]);
-    console.log("Questions Array:", currentQuestions);
 
     return (
         <>
@@ -178,11 +174,13 @@ const Explanations = () => {
             <div className="quiz-page-container">
                 <div className="quiz-content">
                     {showAdminPanel && (
-                        <AdminPanel
-                            pageType="Explanation"
-                            onClose={handleAdminClose}
-                            onWeeksUpdated={fetchData}
-                        />
+                        <Suspense fallback={null}>
+                            <AdminPanel
+                                pageType="Explanation"
+                                onClose={() => setShowAdminPanel(false)}
+                                onWeeksUpdated={fetchData}
+                            />
+                        </Suspense>
                     )}
 
                     <div className="quiz-header-controls">
@@ -224,6 +222,8 @@ const Explanations = () => {
                         Select a week below to view official solutions and detailed explanations.
                     </p>
 
+                    {error && <div className="quiz-error-message">{error}</div>}
+
                     <div className="questions-container">
                         {loading ? (
                             <div style={{textAlign:'center', padding:'3rem'}}>Loading...</div>
@@ -238,7 +238,9 @@ const Explanations = () => {
                             ))
                         ) : (
                             <div style={{textAlign:'center', padding:'3rem', color:'#666'}}>
-                                No solutions found for Week {selectedWeek}.
+                                {selectedWeek
+                                    ? `No solutions found for Week ${selectedWeek}.`
+                                    : 'Solutions appear here after each week closes.'}
                             </div>
                         )}
                     </div>

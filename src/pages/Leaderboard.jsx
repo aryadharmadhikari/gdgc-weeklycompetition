@@ -7,6 +7,11 @@ import Footer from '../components/layout/Footer';
 import { gdgTheme } from '../theme/gdgctheme';
 import GoogleBrandLines from '../components/common/GoogleBrandLines';
 
+// Counts q1_score, q2_score, ... that earned marks.
+const countSolved = (scores) => Object.entries(scores)
+    .filter(([key, value]) => /^q\d+_score$/.test(key) && Number(value) > 0)
+    .length;
+
 const Leaderboard = () => {
     const [data, setData] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -72,8 +77,6 @@ const Leaderboard = () => {
                                 email: email,
                                 name: submission.name || "Unknown Participant",
                                 totalPoints: 0,
-                                browniePoints: 0,
-                                q3Score: 0,
                                 questionsCompleted: 0,
                                 submittedWeeks: [],
                                 totalSubmissionTimeMs: 0,
@@ -81,25 +84,17 @@ const Leaderboard = () => {
                             };
                         }
 
-                        const q1 = Number(submission.q1_score) || 0;
-                        const q2 = Number(submission.q2_score) || 0;
-                        const q3 = Number(submission.q3_score) || 0;
                         const total = Number(submission.total_score) || 0;
 
                         aggregator[email].totalPoints += total;
-                        aggregator[email].browniePoints += (q1 + q2);
-                        aggregator[email].q3Score += q3;
+                        aggregator[email].questionsCompleted += countSolved(submission);
 
                         // Push the valid week number for streak calculation (disqualified submissions do not earn streak credit)
                         if (!submission.disqualified) {
                             aggregator[email].submittedWeeks.push(docWeekNo);
                         }
 
-                        if (q1 > 0) aggregator[email].questionsCompleted++;
-                        if (q2 > 0) aggregator[email].questionsCompleted++;
-                        if (q3 > 0) aggregator[email].questionsCompleted++;
-
-                        // Track submission speed for 6th tie-breaker (prefer elapsed ms from week start, fallback to epoch ms)
+                        // Track submission speed for the last tie-breaker (prefer elapsed ms from week start, fallback to epoch ms)
                         const rawTiming = submission.submissionOffsetMs ?? submission.submittedAtMs;
                         const timingMs = rawTiming != null ? Number(rawTiming) : NaN;
                         if (Number.isFinite(timingMs) && timingMs >= 0) {
@@ -133,11 +128,9 @@ const Leaderboard = () => {
                 // --- 5. SORTING ---
                 processed.sort((a, b) => {
                     if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
-                    if (b.browniePoints !== a.browniePoints) return b.browniePoints - a.browniePoints;
-                    if (b.q3Score !== a.q3Score) return b.q3Score - a.q3Score;
                     if (b.questionsCompleted !== a.questionsCompleted) return b.questionsCompleted - a.questionsCompleted;
                     if (b.streak !== a.streak) return b.streak - a.streak;
-                    // 6th Tie-Breaker: Faster submitter ranks higher (lower elapsed submission time wins)
+                    // Last tie-breaker: faster submitter ranks higher (lower elapsed submission time wins)
                     return a.avgSubmissionTimeMs - b.avgSubmissionTimeMs;
                 });
 

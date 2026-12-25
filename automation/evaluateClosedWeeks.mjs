@@ -9,6 +9,7 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { detectWeekPeerPlagiarism } from './plagiarism.mjs';
 import { evaluateSubmissionWithAI } from './llm.mjs';
+import { getParticipantId } from './participantIds.mjs';
 import { redactEmails } from './redact.mjs';
 import { determinePlagiarismVerdict, applyProgressivePenalty, computeSubmissionTiming, MARKS_PER_QUESTION } from './scoring.mjs';
 
@@ -86,7 +87,7 @@ function initFirestore() {
 /**
  * Evaluate a single closed week and publish its leaderboard document.
  */
-async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
+export async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
     const weekData = weekDocSnap.data();
     const weekId = String(weekData.id);
     const weekRef = weekDocSnap.ref;
@@ -229,7 +230,7 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
         const timing = computeSubmissionTiming(sub.submittedAt, weekData.startDate);
 
         leaderboardUsers.push({
-            email,
+            participantId: await getParticipantId(db, email, { dryRun }),
             name: sub.student_name || userDoc.name || 'Unknown Participant',
             ...penalized.finalScores,
             submittedAtMs: timing.submittedAtMs,

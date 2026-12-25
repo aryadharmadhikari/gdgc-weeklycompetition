@@ -34,17 +34,7 @@ export const loginWithGoogle = async () => {
     }
 };
 
-// 2. Check if the user already has a profile in Firestore
-export const checkUserProfileExists = async (email) => {
-    if (!email) return false;
-
-    // Using email as the Document ID
-    const userRef = doc(db, "users", email);
-    const userSnap = await getDoc(userRef);
-    return userSnap.exists();
-};
-
-// 3. Save the new user's full profile
+// 2. Save the new user's full profile
 export const registerNewUser = async (user, selectedYear) => {
     const detectedBranch = deriveBranchFromEmail(user.email);
 
@@ -64,25 +54,14 @@ export const registerNewUser = async (user, selectedYear) => {
     return { ...user, branch: detectedBranch, collegeYear: selectedYear };
 };
 
-// 4. Sign Out
+// 3. Sign Out
 export const logoutUser = () => {
     return signOut(auth);
 };
 
-// 5. Fetch User Profile
+// 4. Fetch User Profile. Returns null only when the profile does not exist.
+// Errors must propagate: treating them as "new user" would overwrite the profile.
 export const getUserProfile = async (email) => {
-    try {
-        if (!email) return null;
-
-        const userRef = doc(db, "users", email);
-        const userSnap = await getDoc(userRef);
-
-        if (userSnap.exists()) {
-            return userSnap.data();
-        }
-        return null;
-    } catch (error) {
-        console.error("Error fetching user profile:", error);
-        return null;
-    }
+    const userSnap = await getDoc(doc(db, "users", email));
+    return userSnap.exists() ? userSnap.data() : null;
 };

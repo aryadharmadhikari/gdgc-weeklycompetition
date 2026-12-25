@@ -3,16 +3,23 @@ import { useAuth } from '../../contexts/useAuth';
 import { gdgTheme } from '../../theme/gdgctheme';
 
 const YearSelectionModal = () => {
-    const { showYearModal, completeSignup } = useAuth();
+    const { showYearModal, completeSignup, signOut } = useAuth();
     const [year, setYear] = useState('FE');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [error, setError] = useState('');
 
     if (!showYearModal) return null;
 
     const handleSave = async () => {
         setIsSubmitting(true);
-        await completeSignup(year);
-        setIsSubmitting(false);
+        setError('');
+        try {
+            await completeSignup(year);
+        } catch {
+            setError('Could not save your profile. Please try again.');
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     // Safety check
@@ -85,6 +92,10 @@ const YearSelectionModal = () => {
                     </select>
                 </div>
 
+                {error && (
+                    <p role="alert" style={{ color: gdgTheme.colors.accent.red }}>{error}</p>
+                )}
+
                 <button
                     onClick={handleSave}
                     disabled={isSubmitting}
@@ -103,6 +114,19 @@ const YearSelectionModal = () => {
                     }}
                 >
                     {isSubmitting ? 'Saving Profile...' : 'Complete Registration'}
+                </button>
+                <button
+                    onClick={signOut}
+                    disabled={isSubmitting}
+                    style={{
+                        marginTop: gdgTheme.spacing.md,
+                        background: 'none',
+                        border: 'none',
+                        color: gdgTheme.colors.text.secondary,
+                        cursor: 'pointer'
+                    }}
+                >
+                    Sign out
                 </button>
             </div>
         </div>

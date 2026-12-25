@@ -8,6 +8,7 @@ import {
     deleteDoc,
     query,
     where,
+    limit,
     serverTimestamp,
     updateDoc,
     increment,
@@ -18,6 +19,19 @@ import {
 const WEEKS_COLLECTION = "weeks";
 const SUBMISSIONS_COLLECTION = "submissions";
 const USERS_COLLECTION = "users";
+const LEADERBOARD_COLLECTION = "leaderboard";
+
+const SUBMISSION_WINDOW_DAYS = 7;
+
+export class WeekClosedError extends Error {}
+
+/** Submission deadline as a Date, or null if the week has no start date. */
+export const getWeekDeadline = (weekData) => {
+    if (!weekData?.startDate) return null;
+    const deadline = new Date(weekData.startDate);
+    deadline.setDate(deadline.getDate() + SUBMISSION_WINDOW_DAYS);
+    return deadline;
+};
 
 /**
  * 🕒 HELPER: Check if a week has passed its 7-day deadline
@@ -146,6 +160,7 @@ export const submitQuizWeek = async (userData, weekId, formattedSolutions) => {
 
 /**
  * Edit and Add new Quiz weeks
+        // Do not return []: callers would treat it as "no weeks" and overwrite Week 1.
  */
 export const getAllQuizWeeksForAdmin = async () => {
     try {
@@ -166,9 +181,30 @@ export const getAllQuizWeeksForAdmin = async () => {
 
 export const getNextWeekNumber = async () => {
     const weeks = await getAllQuizWeeksForAdmin();
-    if (weeks.length === 0) return 1;
-    const lastWeek = weeks[weeks.length - 1];
-    return Number(lastWeek.id) + 1;
+    let weekNumber = weeks.length === 0 ? 1 : Number(weeks[weeks.length - 1].id) + 1;
+    while (await hasWeekHistory(weekNumber)) weekNumber++;
+    return weekNumber;
+};
+
+/**
+ * Deleting a week keeps its submissions and scores. Reusing its number would attach
+ * them to the new week, and the evaluator would skip it as already scored.
+ */
+const hasWeekHistory = async (weekNumber) => {
+    const submissions = query(
+        collection(db, SUBMISSIONS_COLLECTION),
+        where("weekId", "==", weekNumber.toString()),
+        limit(1)
+    );
+    const [scores, firstSubmission] = await Promise.all([
+        getDoc(doc(db, LEADERBOARD_COLLECTION, `week_${weekNumber}`)),
+        getDocs(submissions).catch((error) => {
+            // Security rules may not let admins list submissions. The score check still applies.
+            if (error.code !== "permission-denied") throw error;
+            return { empty: true };
+        })
+    ]);
+    return scores.exists() || !firstSubmission.empty;
 };
 
 export const addQuizWeek = async (weekId, weekTitle, questions, isVisible, startDate) => {

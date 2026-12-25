@@ -73,6 +73,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
 
     const [viewMode, setViewMode] = useState('dashboard');
     const [isLoading, setIsLoading] = useState(false);
+    const [loadError, setLoadError] = useState('');
 
     // DATA STATES
     const [allWeeks, setAllWeeks] = useState([]);
@@ -92,14 +93,27 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
 
     const loadDashboard = async () => {
         setIsLoading(true);
-        const weeks = await getAllQuizWeeksForAdmin();
-        setAllWeeks(weeks);
-        setIsLoading(false);
+        setLoadError('');
+        try {
+            setAllWeeks(await getAllQuizWeeksForAdmin());
+        } catch {
+            setLoadError('Could not load weeks. Please close this panel and try again.');
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleCreateNew = async () => {
         setIsLoading(true);
-        const nextNum = await getNextWeekNumber();
+        let nextNum;
+        try {
+            nextNum = await getNextWeekNumber();
+        } catch (error) {
+            console.error("Failed to find the next week number:", error);
+            alert("Could not work out the next week number. Please try again.");
+            setIsLoading(false);
+            return;
+        }
         setEditingWeekNum(nextNum);
         setEditingWeekDocId(null);
         setIsEditingExisting(false);
@@ -132,7 +146,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
         }
 
         // Parse database questions back to state
-        const parsedQuestions = weekData.questions.map((q, idx) => {
+        const parsedQuestions = (weekData.questions || []).map((q, idx) => {
             // Handle legacy data where solutionCode might be a string
             let safeSolutions = {};
             if (typeof q.solutionCode === 'string') {
@@ -143,7 +157,9 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
 
             return {
                 ...q,
-                testCases: Array.isArray(q.testCases) ? q.testCases.join('\n') : q.testCases,
+                testCases: Array.isArray(q.testCases) ? q.testCases.join('\n') : (q.testCases || ''),
+                prompt: q.prompt || q.description || '',
+                explanation: q.explanation || '',
                 solutionCode: safeSolutions, // Ensure object structure
                 isOpen: idx === 0
             };
@@ -187,7 +203,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
 
         const label = weekTitle || `Week ${weekId}`;
         const confirmed = window.confirm(
-            `Are you sure you want to permanently delete "${label}"?\n\nThis will remove it from both Live Competition and Explanations.`
+            `Are you sure you want to permanently delete "${label}"?\n\nThis will remove it from both Live Competition and Explanations. Student submissions and leaderboard scores are kept.`
         );
         if (!confirmed) return;
 
@@ -220,6 +236,16 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
             const hasMaster = questions.some(q => q.isMaster);
             if (!hasMaster) {
                 alert("⚠️ Cannot Publish:\nYou must mark at least one question as the 'Master Question' (Mandatory).");
+                return;
+            }
+            // Without a start date the week would never close or be evaluated.
+            if (!startDate) {
+                alert("⚠️ Cannot Publish:\nSet a competition start date.");
+                return;
+            }
+            const blankIndex = questions.findIndex(q => !q.prompt.trim());
+            if (blankIndex !== -1) {
+                alert(`⚠️ Cannot Publish:\nQuestion ${blankIndex + 1} has no prompt.`);
                 return;
             }
         }
@@ -255,19 +281,17 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
         }
     };
 
-    const nextWeekDisplayNum = allWeeks.length > 0
-        ? Number(allWeeks[allWeeks.length - 1].id) + 1
-        : 1;
-
     const renderDashboard = () => (
         <div className="admin-modal-body">
             <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'20px'}}>
                 <h3 style={{margin:0}}>Manage Content ({pageType})</h3>
             </div>
 
+            {loadError && <p role="alert" style={{ color: '#c5221f' }}>{loadError}</p>}
+
             <div className="dashboard-grid">
                 <button className="create-new-btn" onClick={handleCreateNew} disabled={isLoading}>
-                    <span style={{ fontSize: '1.5rem' }}>+</span> Create Week {nextWeekDisplayNum}
+                    <span style={{ fontSize: '1.5rem' }}>+</span> Create New Week
                 </button>
 
                 {allWeeks.map((week) => (
@@ -352,15 +376,15 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
 
                         {q.isOpen && (
                             <div className="qb-body">
-                                <div style={{marginBottom:'15px', padding:'10px', background:'#fff8e1', borderRadius:'6px', display:'flex', alignItems:'center', gap:'10px'}}>
+                                <label style={{marginBottom:'15px', padding:'10px', background:'#fff8e1', borderRadius:'6px', display:'flex', alignItems:'center', gap:'10px', color:'#b36b00', cursor:'pointer'}}>
                                     <input
                                         type="checkbox"
                                         checked={q.isMaster}
                                         onChange={(e) => updateQuestion(index, 'isMaster', e.target.checked)}
                                         style={{ width: 'auto' }}
                                     />
-                                    <label style={{ margin: 0, color: '#b36b00', cursor: 'pointer' }}>Mark as Master Question (Mandatory)</label>
-                                </div>
+                                    Mark as Master Question (Mandatory)
+                                </label>
 
                                 <div className="input-group">
                                     <label>Title</label>

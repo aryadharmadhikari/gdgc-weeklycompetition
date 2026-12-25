@@ -151,7 +151,7 @@ const Hero = () => {
                                     e.target.style.transform = 'translateY(0)';
                                 }}
                             >
-                                🏆 Join Current Competition
+                                Join Current Competition
                             </Link>
                         ) : (
                             <a

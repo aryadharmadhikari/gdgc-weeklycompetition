@@ -9,7 +9,7 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { detectWeekPeerPlagiarism } from './plagiarism.mjs';
 import { evaluateSubmissionWithAI } from './llm.mjs';
-import { determinePlagiarismVerdict, applyProgressivePenalty, computeSubmissionTiming } from './scoring.mjs';
+import { determinePlagiarismVerdict, applyProgressivePenalty, computeSubmissionTiming, MARKS_PER_QUESTION } from './scoring.mjs';
 
 const WEEKS_COLLECTION = 'weeks';
 const SUBMISSIONS_COLLECTION = 'submissions';
@@ -140,7 +140,7 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
         }
 
         // Reuse checkpointed AI evaluation from a previous partial run unless --force
-        if (!force && sub.aiEvaluation && typeof sub.aiEvaluation.q3_score === 'number') {
+        if (!force && sub.aiEvaluation && typeof sub.aiEvaluation.total_score === 'number') {
             console.log(`  [${i + 1}/${submissions.length}] Reusing cached AI evaluation for ${email}`);
             aiResultsByEmail.set(email, sub.aiEvaluation);
             continue;
@@ -149,7 +149,7 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
         try {
             console.log(`  [${i + 1}/${submissions.length}] Grading ${email}...`);
             const aiEval = await evaluateSubmissionWithAI(weekData, sub);
-            console.log(`    -> Score: ${aiEval.total_score}/10 (${aiEval.providerUsed}:${aiEval.modelUsed})`);
+            console.log(`    -> Score: ${aiEval.total_score}/${weekData.questions.length * MARKS_PER_QUESTION} (${aiEval.providerUsed}:${aiEval.modelUsed})`);
             aiResultsByEmail.set(email, aiEval);
 
             if (!dryRun) {
@@ -230,10 +230,7 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
         leaderboardUsers.push({
             email,
             name: sub.student_name || userDoc.name || 'Unknown Participant',
-            q1_score: penalized.finalScores.q1_score,
-            q2_score: penalized.finalScores.q2_score,
-            q3_score: penalized.finalScores.q3_score,
-            total_score: penalized.finalScores.total_score,
+            ...penalized.finalScores,
             submittedAtMs: timing.submittedAtMs,
             submissionOffsetMs: timing.submissionOffsetMs,
             plagiarismFlag: penalized.plagiarismFlag,

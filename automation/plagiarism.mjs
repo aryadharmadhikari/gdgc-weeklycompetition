@@ -1,5 +1,5 @@
 // automation/plagiarism.mjs
-// Deterministic all-pairs peer plagiarism detection for code and Q3 logic explanations.
+// Deterministic all-pairs peer plagiarism detection for code and logic explanations.
 
 const KEYWORDS = new Set([
     // C / C++ / Java / JS / Python shared & language keywords
@@ -27,7 +27,7 @@ const STOP_WORDS = new Set([
 ]);
 
 /**
- * Extract Q3 explanation and QnA from the composite qna field stored by LiveQuiz.jsx.
+ * Extract the logic explanation and QnA from the composite qna field stored by LiveQuiz.jsx.
  */
 export function parseExplanationAndQna(rawQna = '') {
     if (typeof rawQna !== 'string') return { explanation: '', qna: '' };
@@ -137,10 +137,9 @@ export function computeShingleSimilarity(tokensA, tokensB, k = 5) {
  */
 export function detectWeekPeerPlagiarism(submissions, thresholds = {}) {
     const {
-        q3CodeThreshold = 0.85,
-        multiQuestionCodeThreshold = 0.85,
+        codeThreshold = 0.85,
         explanationThreshold = 0.75,
-        minQ3CodeTokens = 35,
+        minFinalCodeTokens = 35,
         minOtherCodeTokens = 25,
         minExplanationWords = 20
     } = thresholds;
@@ -149,15 +148,15 @@ export function detectWeekPeerPlagiarism(submissions, thresholds = {}) {
     const prepared = submissions.map(sub => {
         const sols = Array.isArray(sub.solutions) ? sub.solutions : [];
         const codeTokensByIndex = sols.map(s => normalizeCodeTokens(s?.code || '', s?.language || ''));
-        const q3Parsed = parseExplanationAndQna(sols[2]?.qna || '');
-        const q3ExplanationWords = normalizeExplanationWords(q3Parsed.explanation);
+        const finalIndex = sols.length - 1;
+        const { explanation } = parseExplanationAndQna(sols[finalIndex]?.qna || '');
 
         return {
             email: sub.student_email,
             name: sub.student_name || sub.student_email,
             solutions: sols,
             codeTokensByIndex,
-            q3ExplanationWords
+            explanationWords: normalizeExplanationWords(explanation)
         };
     });
 
@@ -177,19 +176,19 @@ export function detectWeekPeerPlagiarism(submissions, thresholds = {}) {
             if (!a.email || !b.email || a.email === b.email) continue;
 
             const maxQuestions = Math.max(a.codeTokensByIndex.length, b.codeTokensByIndex.length);
+            const finalIndex = maxQuestions - 1;
             const highCodeMatches = [];
 
             for (let qIdx = 0; qIdx < maxQuestions; qIdx++) {
                 const tokA = a.codeTokensByIndex[qIdx] || [];
                 const tokB = b.codeTokensByIndex[qIdx] || [];
-                const minRequired = qIdx === 2 ? minQ3CodeTokens : minOtherCodeTokens;
+                const minRequired = qIdx === finalIndex ? minFinalCodeTokens : minOtherCodeTokens;
 
                 if (tokA.length < minRequired || tokB.length < minRequired) continue;
 
                 const sim = computeShingleSimilarity(tokA, tokB, 5);
-                const threshold = qIdx === 2 ? q3CodeThreshold : multiQuestionCodeThreshold;
 
-                if (sim >= threshold) {
+                if (sim >= codeThreshold) {
                     highCodeMatches.push({
                         questionIndex: qIdx,
                         questionTitle: a.solutions[qIdx]?.title || `Question ${qIdx + 1}`,
@@ -199,23 +198,23 @@ export function detectWeekPeerPlagiarism(submissions, thresholds = {}) {
                 }
             }
 
-            // Check Q3 explanation text similarity
+            // Check explanation text similarity
             let explMatch = null;
-            if (a.q3ExplanationWords.length >= minExplanationWords && b.q3ExplanationWords.length >= minExplanationWords) {
-                const explSim = computeShingleSimilarity(a.q3ExplanationWords, b.q3ExplanationWords, 4);
+            if (a.explanationWords.length >= minExplanationWords && b.explanationWords.length >= minExplanationWords) {
+                const explSim = computeShingleSimilarity(a.explanationWords, b.explanationWords, 4);
                 if (explSim >= explanationThreshold) {
                     explMatch = {
-                        questionIndex: 2,
-                        questionTitle: a.solutions[2]?.title || 'Question 3',
+                        questionIndex: finalIndex,
+                        questionTitle: a.solutions[finalIndex]?.title || `Question ${finalIndex + 1}`,
                         type: 'explanation',
                         similarity: Number(explSim.toFixed(3))
                     };
                 }
             }
 
-            // Flag pair if: Q3 code copied, OR Q3 explanation copied, OR >= 2 questions copied
-            const hasQ3CodeMatch = highCodeMatches.some(m => m.questionIndex === 2);
-            const isPeerPlagiarized = hasQ3CodeMatch || Boolean(explMatch) || highCodeMatches.length >= 2;
+            // Flag pair if: final question's code copied, OR its explanation copied, OR >= 2 questions copied
+            const hasFinalCodeMatch = highCodeMatches.some(m => m.questionIndex === finalIndex);
+            const isPeerPlagiarized = hasFinalCodeMatch || Boolean(explMatch) || highCodeMatches.length >= 2;
 
             if (isPeerPlagiarized) {
                 const pairEvidence = [...highCodeMatches, ...(explMatch ? [explMatch] : [])];

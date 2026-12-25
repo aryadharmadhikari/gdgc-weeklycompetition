@@ -1,23 +1,40 @@
 // automation/scoring.mjs
 // Pure scoring, plagiarism verdict, and Rulebook progressive penalty logic.
 
+export const MARKS_PER_QUESTION = 5;
+
+const SCORE_KEY = /^q(\d+)_score$/;
+
+/** Number of questions present in a scores object (q1_score, q2_score, ...). */
+function countScoredQuestions(scores) {
+    return Math.max(0, ...Object.keys(scores).map(key => Number(key.match(SCORE_KEY)?.[1]) || 0));
+}
+
 /**
- * Clamp and normalize raw AI evaluation scores strictly to GDGC Rulebook limits:
- *   Q1: 0..1, Q2: 0..1, Q3: 0..8, Total: 0..10
+ * Round and bound each question to 0..MARKS_PER_QUESTION, and recompute the total.
+ * Questions the model left out score 0.
  */
-export function clampRawScores(raw = {}) {
-    const clampInt = (val, min, max) => {
-        const n = Number(val);
-        if (!Number.isFinite(n)) return min;
-        return Math.min(max, Math.max(min, Math.round(n)));
-    };
+export function clampRawScores(raw = {}, questionCount = countScoredQuestions(raw)) {
+    const scores = {};
+    let total = 0;
+    for (let n = 1; n <= questionCount; n++) {
+        const value = Math.round(Number(raw[`q${n}_score`]));
+        const score = Number.isFinite(value) ? Math.min(MARKS_PER_QUESTION, Math.max(0, value)) : 0;
+        scores[`q${n}_score`] = score;
+        total += score;
+    }
+    return { ...scores, total_score: total };
+}
 
-    const q1_score = clampInt(raw.q1_score, 0, 1);
-    const q2_score = clampInt(raw.q2_score, 0, 1);
-    const q3_score = clampInt(raw.q3_score, 0, 8);
-    const total_score = q1_score + q2_score + q3_score;
-
-    return { q1_score, q2_score, q3_score, total_score };
+/** Take marks away from the last question first, so the parts still add up to the total. */
+function deductMarks(scores, marks) {
+    const reduced = { ...scores };
+    for (let n = countScoredQuestions(scores); n >= 1 && marks > 0; n--) {
+        const taken = Math.min(reduced[`q${n}_score`], marks);
+        reduced[`q${n}_score`] -= taken;
+        marks -= taken;
+    }
+    return clampRawScores(reduced);
 }
 
 /**
@@ -45,7 +62,7 @@ export function determinePlagiarismVerdict(peerResult = {}, aiResult = {}) {
     const mismatch = Boolean(aiResult?.explanation_mismatch);
 
     if (aiConfidence >= 85 && mismatch) {
-        reasons.push(`High-confidence AI-generated submission (${aiConfidence}%) with mismatched Q3 logic explanation`);
+        reasons.push(`High-confidence AI-generated submission (${aiConfidence}%) with mismatched logic explanation`);
     } else if (aiConfidence >= 92) {
         reasons.push(`Verbatim AI-generated boilerplate detected (${aiConfidence}% confidence)`);
     }
@@ -59,7 +76,7 @@ export function determinePlagiarismVerdict(peerResult = {}, aiResult = {}) {
 /**
  * Apply the GDGC Rulebook progressive penalty:
  * - No plagiarism: full marks, strikes unchanged
- * - 1st offense (priorStrikes === 0): 50% mark deduction (integer, keeping q1+q2+q3 === total), strikes -> 1
+ * - 1st offense (priorStrikes === 0): 50% mark deduction (integer, question marks still add up to the total), strikes -> 1
  * - Repeated offense (priorStrikes >= 1): 0 marks (disqualified for this week), strikes -> priorStrikes + 1
  */
 export function applyProgressivePenalty({ rawScores, isPlagiarized, priorStrikes = 0, reasons = [] }) {
@@ -82,7 +99,7 @@ export function applyProgressivePenalty({ rawScores, isPlagiarized, priorStrikes
     // 2nd+ offense: Immediate disqualification (0 marks for the week)
     if (strikesBefore >= 1) {
         return {
-            finalScores: { q1_score: 0, q2_score: 0, q3_score: 0, total_score: 0 },
+            finalScores: deductMarks(cleanRaw, cleanRaw.total_score),
             rawScores: cleanRaw,
             plagiarismFlag: true,
             disqualified: true,
@@ -93,32 +110,11 @@ export function applyProgressivePenalty({ rawScores, isPlagiarized, priorStrikes
         };
     }
 
-    // 1st offense: 50% mark deduction while keeping q1 + q2 + q3 === total_score
+    // 1st offense: 50% mark deduction
     const targetTotal = Math.floor(cleanRaw.total_score * 0.5);
-    let pointsToDeduct = cleanRaw.total_score - targetTotal;
-
-    let q3 = cleanRaw.q3_score;
-    let q2 = cleanRaw.q2_score;
-    let q1 = cleanRaw.q1_score;
-
-    const fromQ3 = Math.min(q3, pointsToDeduct);
-    q3 -= fromQ3;
-    pointsToDeduct -= fromQ3;
-
-    const fromQ2 = Math.min(q2, pointsToDeduct);
-    q2 -= fromQ2;
-    pointsToDeduct -= fromQ2;
-
-    const fromQ1 = Math.min(q1, pointsToDeduct);
-    q1 -= fromQ1;
 
     return {
-        finalScores: {
-            q1_score: q1,
-            q2_score: q2,
-            q3_score: q3,
-            total_score: q1 + q2 + q3
-        },
+        finalScores: deductMarks(cleanRaw, cleanRaw.total_score - targetTotal),
         rawScores: cleanRaw,
         plagiarismFlag: true,
         disqualified: false,
@@ -147,7 +143,7 @@ export function toMillisSafe(value) {
 }
 
 /**
- * Compute submission timestamp and elapsed time since week start (for Tie-Breaker #6).
+ * Compute submission timestamp and elapsed time since week start (for the submission-speed tie-breaker).
  */
 export function computeSubmissionTiming(submittedAt, weekStartDate) {
     const submittedAtMs = toMillisSafe(submittedAt);

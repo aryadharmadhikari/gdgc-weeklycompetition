@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { gdgTheme } from '../../theme/gdgctheme';
-import gdgLogo from '../../assets/images/light_gdgdbit_logo.jpg';
+import gdgLogo from '../../assets/images/light_gdgdbit_logo.webp';
 import { useAuth } from '../../contexts/useAuth';
 
 const Header = () => {

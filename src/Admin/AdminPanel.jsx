@@ -3,6 +3,8 @@ import './AdminPanel.css';
 import { addQuizWeek, deleteQuizWeek, getNextWeekNumber, getAllQuizWeeksForAdmin } from '../services/quizService';
 import { useAuth } from '../contexts/useAuth';
 
+const DEFAULT_QUESTION_COUNT = 4;
+
 // --- SUB-COMPONENT: Multi-Language Solution Input ---
 const SolutionInput = ({ solutions, onChange }) => {
     // Local state to toggle views only
@@ -119,11 +121,15 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
         setIsEditingExisting(false);
 
         // 🚀 DEFAULT TEMPLATE
-        setQuestions([
-            { id: 1, title: 'Question 1', prompt: '', testCases: '', isMaster: false, isOpen: true, solutionCode: {} },
-            { id: 2, title: 'Question 2', prompt: '', testCases: '', isMaster: false, isOpen: false, solutionCode: {} },
-            { id: 3, title: 'Question 3', prompt: '', testCases: '', isMaster: true, isOpen: false, solutionCode: {} }
-        ]);
+        setQuestions(Array.from({ length: DEFAULT_QUESTION_COUNT }, (_, i) => ({
+            id: i + 1,
+            title: `Question ${i + 1}`,
+            prompt: '',
+            testCases: '',
+            isMaster: i === DEFAULT_QUESTION_COUNT - 1,
+            isOpen: i === 0,
+            solutionCode: {}
+        })));
 
         setIsLoading(false);
         // Default to current time, formatted for datetime-local (YYYY-MM-DDTHH:MM)
@@ -235,7 +241,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
         if (isLive) {
             const hasMaster = questions.some(q => q.isMaster);
             if (!hasMaster) {
-                alert("⚠️ Cannot Publish:\nYou must mark at least one question as the 'Master Question' (Mandatory).");
+                alert("⚠️ Cannot Publish:\nYou must mark at least one question as mandatory.");
                 return;
             }
             // Without a start date the week would never close or be evaluated.
@@ -369,7 +375,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                                 {q.title || `Question ${index + 1}`}
                             </span>
                             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                                {q.isMaster && <span style={{ fontSize: '0.7rem', color: '#fbbc04', fontWeight: 'bold' }}>MASTER</span>}
+                                {q.isMaster && <span style={{ fontSize: '0.7rem', color: '#fbbc04', fontWeight: 'bold' }}>MANDATORY</span>}
                                 {q.isOpen ? '▼' : '▶'}
                             </div>
                         </div>
@@ -383,7 +389,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                                         onChange={(e) => updateQuestion(index, 'isMaster', e.target.checked)}
                                         style={{ width: 'auto' }}
                                     />
-                                    Mark as Master Question (Mandatory)
+                                    Mark as mandatory
                                 </label>
 
                                 <div className="input-group">

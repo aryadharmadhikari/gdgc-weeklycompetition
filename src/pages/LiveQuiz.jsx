@@ -90,7 +90,7 @@ const ExplanationBox = ({ explanation, setExplanation }) => (
     </div>
 );
 
-const QuestionAccordion = ({ question, solution, onSolutionChange, qna, onQnaChange, explanation, onExplanationChange, isOpen, onClick, index }) => (
+const QuestionAccordion = ({ question, solution, onSolutionChange, qna, onQnaChange, explanation, onExplanationChange, isOpen, onClick, needsExplanation }) => (
     <div className={`question-card ${question.isMaster ? 'master-question' : ''}`}>
         <div className="question-header" onClick={onClick}>
             <h3>{question.title} {question.isMaster && <span className="master-tag">(Mandatory)</span>}</h3>
@@ -106,8 +106,7 @@ const QuestionAccordion = ({ question, solution, onSolutionChange, qna, onQnaCha
                     lang={solution.lang} setLang={(l) => onSolutionChange(question.id, { ...solution, lang: l })}
                 />
 
-                {/* Render ExplanationBox ONLY for the 3rd question (index 2) */}
-                {index === 2 && (
+                {needsExplanation && (
                     <ExplanationBox
                         explanation={explanation}
                         setExplanation={(val) => onExplanationChange(question.id, val)}
@@ -120,7 +119,7 @@ const QuestionAccordion = ({ question, solution, onSolutionChange, qna, onQnaCha
     </div>
 );
 
-// Q3's logic explanation is stored inside its qna field, before this marker.
+// The final question's logic explanation is stored inside its qna field, before this marker.
 const EXPLANATION_SEPARATOR = '|||EXPL|||';
 
 const parseSubmission = (submission) => {
@@ -275,15 +274,12 @@ const LiveQuiz = () => {
             return;
         }
 
-        // 2. Validate Explanation for 3rd Question (Index 2)
-        if (currentQuestions.length > 2) {
-            const thirdQuestion = currentQuestions[2];
-            const expl = explanations[thirdQuestion.id] || '';
-            if (!expl.trim()) {
-                setError(`Error: Please provide an explanation for Question 3 (${thirdQuestion.title}).`);
-                setOpenQuestionId(thirdQuestion.id);
-                return;
-            }
+        // 2. Validate the explanation on the final question
+        const finalQuestion = currentQuestions[currentQuestions.length - 1];
+        if (!explanations[finalQuestion.id]?.trim()) {
+            setError(`Error: Please provide an explanation for Question ${currentQuestions.length} (${finalQuestion.title}).`);
+            setOpenQuestionId(finalQuestion.id);
+            return;
         }
 
         if (submissionCheckFailed) {
@@ -305,8 +301,7 @@ const LiveQuiz = () => {
             const formattedSolutions = currentQuestions.map((q, index) => {
                 let finalQna = qnaMessages[q.id] || '';
 
-                // Append explanation to QnA for the 3rd question to save it
-                if (index === 2) {
+                if (index === currentQuestions.length - 1) {
                     const expl = explanations[q.id] || '';
                     finalQna = `${expl}${EXPLANATION_SEPARATOR}${finalQna}`;
                 }
@@ -390,7 +385,7 @@ const LiveQuiz = () => {
                     </nav>
 
                     <p className="quiz-subtitle">
-                        Select a week to view questions. The final question of each week is mandatory.
+                        Select a week to view questions. The final question needs a short explanation of your logic.
                     </p>
 
                     {error && <div className="quiz-error-message">{error}</div>}
@@ -406,7 +401,7 @@ const LiveQuiz = () => {
                                 return (
                                     <QuestionAccordion
                                         key={question.id}
-                                        index={index}
+                                        needsExplanation={index === currentQuestions.length - 1}
                                         question={question}
                                         solution={solution}
                                         onSolutionChange={handleSolutionChange}

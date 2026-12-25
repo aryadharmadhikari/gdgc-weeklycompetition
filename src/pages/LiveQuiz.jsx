@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import './LiveQuiz.css';
 import { useAuth } from '../contexts/useAuth';
-import AdminPanel from '../Admin/AdminPanel';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 
 import { getQuizWeeks, submitQuizWeek, getUserSubmission, getWeekDeadline, isWeekExpired, WeekClosedError } from '../services/quizService';
+
+const AdminPanel = lazy(() => import('../Admin/AdminPanel'));
 
 const CodeEditor = ({ code, setCode, lang, setLang }) => {
     const languages = ['c', 'python', 'java', 'c++', 'javascript'];
@@ -352,11 +353,13 @@ const LiveQuiz = () => {
                 <div className="quiz-content">
 
                     {showAdminPanel && (
-                        <AdminPanel
-                            pageType="Quiz"
-                            onClose={() => setShowAdminPanel(false)}
-                            onWeeksUpdated={fetchWeeks}
-                        />
+                        <Suspense fallback={null}>
+                            <AdminPanel
+                                pageType="Quiz"
+                                onClose={() => setShowAdminPanel(false)}
+                                onWeeksUpdated={fetchWeeks}
+                            />
+                        </Suspense>
                     )}
 
                     <div className="quiz-header-controls">

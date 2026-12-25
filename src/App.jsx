@@ -1,13 +1,14 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import React, { lazy, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { gdgTheme } from './theme/gdgctheme';
 import Home from './pages/Landing.jsx';
-import LiveQuiz from './pages/LiveQuiz';
-import Leaderboard from './pages/Leaderboard';
-import Explanations from './pages/Explanations.jsx';
 
 // IMPORT THE NEW MODAL
 import YearSelectionModal from './components/auth/YearSelectionModal';
+
+const LiveQuiz = lazy(() => import('./pages/LiveQuiz'));
+const Leaderboard = lazy(() => import('./pages/Leaderboard'));
+const Explanations = lazy(() => import('./pages/Explanations.jsx'));
 
 function App() {
     return (
@@ -22,12 +23,15 @@ function App() {
                     <YearSelectionModal />
 
                     <main style={{ flex: 1 }}>
+                        <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>Loading...</div>}>
                         <Routes>
                             <Route path="/" element={<Home />} />
                             <Route path="/live-quiz" element={<LiveQuiz />} />
                             <Route path="/leaderboard" element={<Leaderboard />} />
-                            <Route path="/Explanations" element={<Explanations />} />
+                            <Route path="/explanations" element={<Explanations />} />
+                            <Route path="*" element={<Navigate to="/" replace />} />
                         </Routes>
+                        </Suspense>
                     </main>
 
                 </div>

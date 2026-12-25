@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import './LiveQuiz.css';
 import { useAuth } from '../contexts/useAuth';
-import AdminPanel from '../Admin/AdminPanel';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 import { getSolutionWeeks } from '../services/quizService';
+
+const AdminPanel = lazy(() => import('../Admin/AdminPanel'));
 
 // --- COMPONENT: Read-Only Code Editor ---
 const LANGUAGES = [
@@ -173,11 +174,13 @@ const Explanations = () => {
             <div className="quiz-page-container">
                 <div className="quiz-content">
                     {showAdminPanel && (
-                        <AdminPanel
-                            pageType="Explanation"
-                            onClose={() => setShowAdminPanel(false)}
-                            onWeeksUpdated={fetchData}
-                        />
+                        <Suspense fallback={null}>
+                            <AdminPanel
+                                pageType="Explanation"
+                                onClose={() => setShowAdminPanel(false)}
+                                onWeeksUpdated={fetchData}
+                            />
+                        </Suspense>
                     )}
 
                     <div className="quiz-header-controls">

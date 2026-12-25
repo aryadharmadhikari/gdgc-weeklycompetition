@@ -1,33 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500;700&display=swap');
-
-/* --- Google Color Palette --- */
-:root {
-    --google-blue: #4285f4;
-    --google-red: #db4437;
-    --google-yellow: #f4b400;
-    --google-green: #0f9d58;
-
-    --google-text-dark: #3c4043;
-    --google-text-light: #5f6368;
-    --google-bg-grey: #f8f9fa;
-    --google-border-grey: #dadce0;
-
-    --futuristic-bg-start: #f5f7fa;
-    --futuristic-bg-end: #e8f0fe;
-}
-
 /* --- Keyframe Animations --- */
 @keyframes pulse-glow {
     0% { box-shadow: 0 0 5px rgba(66, 133, 244, 0.5); }
     50% { box-shadow: 0 0 15px rgba(66, 133, 244, 0.8); }
     100% { box-shadow: 0 0 5px rgba(66, 133, 244, 0.5); }
-}
-
-body {
-    font-family: 'Roboto', 'Arial', sans-serif;
-    background: linear-gradient(135deg, var(--futuristic-bg-start) 0%, var(--futuristic-bg-end) 100%);
-    background-attachment: fixed;
-    margin: 0;
 }
 
 .quiz-page-container {

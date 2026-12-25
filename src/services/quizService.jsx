@@ -33,17 +33,9 @@ export const getWeekDeadline = (weekData) => {
     return deadline;
 };
 
-/**
- * 🕒 HELPER: Check if a week has passed its 7-day deadline
- */
 export const isWeekExpired = (weekData) => {
-    if (!weekData || !weekData.startDate) return false;
-    
-    const start = new Date(weekData.startDate);
-    const deadline = new Date(start);
-    deadline.setDate(start.getDate() + 7); // Adds 7 days
-    
-    return new Date() > deadline;
+    const deadline = getWeekDeadline(weekData);
+    return deadline !== null && new Date() > deadline;
 };
 
 /**
@@ -98,18 +90,8 @@ export const submitQuizWeek = async (userData, weekId, formattedSolutions) => {
         const weekRef = doc(db, WEEKS_COLLECTION, weekDocId);
         const weekSnap = await getDoc(weekRef);
 
-        if (weekSnap.exists()) {
-            const weekData = weekSnap.data();
-            if (weekData.startDate) {
-                const start = new Date(weekData.startDate);
-                const deadline = new Date(start);
-                deadline.setDate(start.getDate() + 7); // Add 7 Days
-
-                const now = new Date();
-                if (now > deadline) {
-                    throw new Error("⛔ Submission Failed: This week is closed.");
-                }
-            }
+        if (weekSnap.exists() && isWeekExpired(weekSnap.data())) {
+            throw new WeekClosedError("⛔ Submission Failed: This week is closed.");
         }
 
         // 2. Reference the Composite Submission Document
@@ -145,10 +127,15 @@ export const submitQuizWeek = async (userData, weekId, formattedSolutions) => {
 
         // 6. Increment Score on User Profile (Only if it's their first time submitting this week)
         if (!isResubmission) {
-            await updateDoc(userRef, {
-                questionsCompleted: increment(formattedSolutions.length),
-                completedWeeks: arrayUnion(weekId)
-            });
+            // The answers are already saved, so a stats failure must not look like a failed submission.
+            try {
+                await updateDoc(userRef, {
+                    questionsCompleted: increment(formattedSolutions.length),
+                    completedWeeks: arrayUnion(weekId)
+                });
+            } catch (statsError) {
+                console.error("Submission saved, but profile stats were not updated:", statsError);
+            }
         }
 
         return { success: true };
@@ -160,7 +147,6 @@ export const submitQuizWeek = async (userData, weekId, formattedSolutions) => {
 
 /**
  * Edit and Add new Quiz weeks
-        // Do not return []: callers would treat it as "no weeks" and overwrite Week 1.
  */
 export const getAllQuizWeeksForAdmin = async () => {
     try {
@@ -174,8 +160,9 @@ export const getAllQuizWeeksForAdmin = async () => {
 
         return weeks.sort((a, b) => Number(a.id) - Number(b.id));
     } catch (error) {
+        // Do not return []: callers would treat it as "no weeks" and overwrite Week 1.
         console.error("Error fetching admin weeks:", error);
-        return [];
+        throw error;
     }
 };
 
@@ -261,7 +248,7 @@ export const getUserSubmission = async (userEmail, weekId) => {
         }
     } catch (error) {
         console.error("Error checking submission:", error);
-        return null;
+        throw error;
     }
 };
 

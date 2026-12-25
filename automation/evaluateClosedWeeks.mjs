@@ -9,6 +9,7 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { detectWeekPeerPlagiarism } from './plagiarism.mjs';
 import { evaluateSubmissionWithAI } from './llm.mjs';
+import { redactEmails } from './redact.mjs';
 import { determinePlagiarismVerdict, applyProgressivePenalty, computeSubmissionTiming, MARKS_PER_QUESTION } from './scoring.mjs';
 
 const WEEKS_COLLECTION = 'weeks';
@@ -135,19 +136,19 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
         const email = sub.student_email;
 
         if (!email) {
-            console.warn(`Skipping submission ${sub.docId}: missing student_email.`);
+            console.warn(`  [${i + 1}/${submissions.length}] Skipping submission: missing student_email.`);
             continue;
         }
 
         // Reuse checkpointed AI evaluation from a previous partial run unless --force
         if (!force && sub.aiEvaluation && typeof sub.aiEvaluation.total_score === 'number') {
-            console.log(`  [${i + 1}/${submissions.length}] Reusing cached AI evaluation for ${email}`);
+            console.log(`  [${i + 1}/${submissions.length}] Reusing cached AI evaluation`);
             aiResultsByEmail.set(email, sub.aiEvaluation);
             continue;
         }
 
         try {
-            console.log(`  [${i + 1}/${submissions.length}] Grading ${email}...`);
+            console.log(`  [${i + 1}/${submissions.length}] Grading submission...`);
             const aiEval = await evaluateSubmissionWithAI(weekData, sub);
             console.log(`    -> Score: ${aiEval.total_score}/${weekData.questions.length * MARKS_PER_QUESTION} (${aiEval.providerUsed}:${aiEval.modelUsed})`);
             aiResultsByEmail.set(email, aiEval);
@@ -171,7 +172,7 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
                 hitDailyQuota = true;
                 break;
             }
-            console.error(`  Error grading ${email}:`, err.message);
+            console.error(`  [${i + 1}/${submissions.length}] Error grading submission: ${redactEmails(err?.message ?? err)}`);
             hitDailyQuota = true;
             break;
         }
@@ -373,7 +374,7 @@ async function main() {
 const isDirectExecution = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop());
 if (isDirectExecution) {
     main().catch(err => {
-        console.error('Fatal evaluator error:', err);
+        console.error('Fatal evaluator error:', redactEmails(err));
         process.exit(1);
     });
 }

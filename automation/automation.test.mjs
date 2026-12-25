@@ -22,6 +22,7 @@ import {
     evaluateSubmissionWithAI
 } from './llm.mjs';
 import { isWeekClosed } from './evaluateClosedWeeks.mjs';
+import { redactEmails } from './redact.mjs';
 
 test('parseExplanationAndQna extracts the explanation and QnA cleanly', () => {
     const parsed = parseExplanationAndQna('Two-pointer linear scan O(n)|||EXPL|||Any edge case?');
@@ -349,4 +350,15 @@ test('computeSubmissionTiming ranks faster submitter with lower offset for the s
 
     const missing = computeSubmissionTiming(null, weekStart);
     assert.deepEqual(missing, { submittedAtMs: null, submissionOffsetMs: null });
+});
+
+test('redactEmails removes student emails from messages, document paths and stacks', () => {
+    const path = 'No document to update: projects/p/databases/(default)/documents/submissions/week_3_first.last+x@college.edu.in';
+    assert.equal(
+        redactEmails(path),
+        'No document to update: projects/p/databases/(default)/documents/submissions/[email]'
+    );
+    assert.equal(redactEmails('a@b.com and c@d.org failed'), '[email] and [email] failed');
+    assert.doesNotMatch(redactEmails(new Error('Failed for a@b.com')), /a@b\.com/);
+    assert.equal(redactEmails('Rate limit reached (429)'), 'Rate limit reached (429)');
 });

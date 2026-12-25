@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase/config.jsx";
 import Header from '../components/layout/Header';
@@ -19,7 +20,7 @@ const Leaderboard = () => {
                 const lbColRef = collection(db, "leaderboard");
                 const lbSnapshot = await getDocs(lbColRef);
                 const aggregator = {};
-                let latestWeekNo = -1;
+                const scoredWeekSet = new Set();
 
                 lbSnapshot.forEach(doc => {
                     // Skip known metadata docs
@@ -57,10 +58,8 @@ const Leaderboard = () => {
                         return;
                     }
 
-                    // --- 2. UPDATE LATEST WEEK ---
-                    if (docWeekNo > latestWeekNo) {
-                        latestWeekNo = docWeekNo;
-                    }
+                    // --- 2. RECORD SCORED WEEK ---
+                    scoredWeekSet.add(docWeekNo);
 
                     // --- 3. AGGREGATE DATA ---
                     weekData.forEach(submission => {
@@ -113,19 +112,16 @@ const Leaderboard = () => {
                 });
 
                 // --- 4. CALCULATE STREAKS ---
+                const scoredWeeks = [...scoredWeekSet].sort((a, b) => b - a);
                 const processed = Object.values(aggregator).map(p => {
                     let streak = 0;
                     const weeksSet = new Set(p.submittedWeeks);
 
-                    // Streak Logic: Check backwards from the LATEST week found
-                    // If Latest is 5, we check 5, then 4, then 3...
-                    // If a user missed Week 5, their streak is 0.
-                    for (let i = latestWeekNo; i >= 1; i--) {
-                        if (weeksSet.has(i)) {
-                            streak++;
-                        } else {
-                            break;
-                        }
+                    // Count back from the latest scored week. Weeks nobody submitted to
+                    // have no leaderboard document, so they do not break a streak.
+                    for (const week of scoredWeeks) {
+                        if (!weeksSet.has(week)) break;
+                        streak++;
                     }
                     const avgSubmissionTimeMs = p.timedSubmissionsCount > 0
                         ? p.totalSubmissionTimeMs / p.timedSubmissionsCount
@@ -231,7 +227,14 @@ const Leaderboard = () => {
                     .rank-3 { background-color: #FFF0E0; border-left: 4px solid #CD7F32; }
                     .leaderboard-row-container:hover { background-color: #F1F3F4; transition: 0.2s; }
                     .table-scroll-wrapper { overflow-x: auto; width: 100%; padding-bottom: 4px; }
-                    .table-min-width { min-width: 900px; }
+                    .table-min-width { min-width: 640px; }
+                    @media (max-width: 700px) {
+                        .table-min-width { min-width: 0; }
+                        .leaderboard-grid { grid-template-columns: 44px minmax(0, 1fr) 48px 56px 64px; }
+                        .leaderboard-grid .grid-header { padding: 12px 2px; font-size: 0.65rem; letter-spacing: 0; }
+                        .leaderboard-grid .grid-row-item { padding: 14px 2px; font-size: 0.9rem; }
+                        .leaderboard-grid .name-col { padding-left: 8px; }
+                    }
                 `}
             </style>
 
@@ -354,7 +357,7 @@ const Leaderboard = () => {
                                 <div className="leaderboard-grid" style={{ backgroundColor: '#f8f9fa' }}>
                                     <div className="grid-header">Rank</div>
                                     <div className="grid-header name-col">Participant</div>
-                                    <div className="grid-header">Questions</div>
+                                    <div className="grid-header">Solved</div>
                                     <div className="grid-header">Score</div>
                                     <div className="grid-header">Streak</div>
                                 </div>
@@ -388,7 +391,7 @@ const Leaderboard = () => {
                                                     Scores will update here automatically once the weekly submission window closes.
                                                 </p>
                                                 <br />
-                                                <a href="/live-quiz" style={{
+                                                <Link to="/live-quiz" style={{
                                                     display: 'inline-block',
                                                     padding: '12px 24px',
                                                     backgroundColor: '#1a73e8',
@@ -399,7 +402,7 @@ const Leaderboard = () => {
                                                     boxShadow: '0 2px 5px rgba(0,0,0,0.2)'
                                                 }}>
                                                     Go to Submission Page
-                                                </a>
+                                                </Link>
                                             </div>
                                         )}
                                     </div>

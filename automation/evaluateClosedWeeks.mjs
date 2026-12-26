@@ -1,17 +1,15 @@
 // automation/evaluateClosedWeeks.mjs
 // Automatically evaluates closed competition weeks (now > startDate + 7 days),
-// runs peer + AI plagiarism detection with Rulebook progressive penalties,
-// checkpoints per-student progress for OpenRouter :free daily limits,
+// checkpoints per-student progress for free-tier daily limits,
 // and publishes leaderboard/week_{id} in Firestore with zero manual review.
 
 import { readFileSync, existsSync } from 'node:fs';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { detectWeekPeerPlagiarism } from './plagiarism.mjs';
 import { evaluateSubmissionWithAI } from './llm.mjs';
 import { getParticipantId } from './participantIds.mjs';
 import { redactEmails } from './redact.mjs';
-import { determinePlagiarismVerdict, applyProgressivePenalty, computeSubmissionTiming, MARKS_PER_QUESTION } from './scoring.mjs';
+import { clampRawScores, computeSubmissionTiming, MARKS_PER_QUESTION } from './scoring.mjs';
 
 const WEEKS_COLLECTION = 'weeks';
 const SUBMISSIONS_COLLECTION = 'submissions';
@@ -113,21 +111,15 @@ export async function processWeek(db, weekDocSnap, { force = false, dryRun = fal
             await weekRef.update({
                 evaluationStatus: 'completed',
                 evaluatedAt: FieldValue.serverTimestamp(),
-                evaluatedCount: 0,
-                plagiarismFlaggedCount: 0
+                evaluatedCount: 0
             });
         }
-        return { weekId, status: 'completed', count: 0, flagged: 0 };
+        return { weekId, status: 'completed', count: 0 };
     }
 
-    console.log(`Week ${weekId}: Found ${submissions.length} submissions. Running all-pairs peer plagiarism check...`);
+    console.log(`Week ${weekId}: Found ${submissions.length} submissions. Starting AI evaluation...`);
 
-    // 2. Deterministic all-pairs peer plagiarism detection across the full cohort
-    const peerMap = detectWeekPeerPlagiarism(submissions);
-    const peerFlaggedCount = [...peerMap.values()].filter(v => v.peerPlagiarismDetected).length;
-    console.log(`Week ${weekId}: Peer plagiarism check done (${peerFlaggedCount} flagged).`);
-
-    // 3. Evaluate each student via Groq (primary) / OpenRouter (fallback), checkpointing each result
+    // 2. Evaluate each student via Groq (primary) / OpenRouter (fallback), checkpointing each result
     const delayMs = Math.max(0, Number(process.env.AI_DELAY_MS ?? process.env.OPENROUTER_DELAY_MS ?? 3500));
     const aiResultsByEmail = new Map();
     let hitDailyQuota = false;
@@ -192,96 +184,50 @@ export async function processWeek(db, weekDocSnap, { force = false, dryRun = fal
         return { weekId, status: 'in_progress', count: aiResultsByEmail.size };
     }
 
-    // 4. Compute final scores with Rulebook progressive plagiarism penalties
+    // 3. Build final leaderboard entries directly from each student's earned AI scores
     const leaderboardUsers = [];
-    let totalFlagged = 0;
+    const questionCount = Array.isArray(weekData.questions) && weekData.questions.length > 0
+        ? weekData.questions.length
+        : undefined;
 
     for (const sub of submissions) {
         const email = sub.student_email;
         if (!email) continue;
 
         const aiEval = aiResultsByEmail.get(email);
-        const peerResult = peerMap.get(email) || { peerPlagiarismDetected: false, maxSimilarity: 0, matches: [] };
-        const verdict = determinePlagiarismVerdict(peerResult, aiEval);
-
-        // Fetch existing user strike count (ignoring any prior record for THIS same weekId on --force reruns)
-        const userRef = db.collection(USERS_COLLECTION).doc(email);
-        const userSnap = await userRef.get();
-        const userDoc = userSnap.exists ? userSnap.data() : {};
-        const existingHistory = Array.isArray(userDoc.plagiarismHistory) ? userDoc.plagiarismHistory : [];
-        const otherWeeksHistory = existingHistory.filter(h => String(h.weekId) !== weekId);
-        const priorStrikes = otherWeeksHistory.length > 0
-            ? otherWeeksHistory.length
-            : (existingHistory.some(h => String(h.weekId) === weekId)
-                ? Math.max(0, (Number(userDoc.plagiarismStrikes) || 1) - 1)
-                : Number(userDoc.plagiarismStrikes) || 0);
-
-        const penalized = applyProgressivePenalty({
-            rawScores: aiEval,
-            isPlagiarized: verdict.isPlagiarized,
-            priorStrikes,
-            reasons: verdict.reasons
-        });
-
-        if (penalized.plagiarismFlag) {
-            totalFlagged++;
-        }
-
+        const finalScores = clampRawScores(aiEval, questionCount);
         const timing = computeSubmissionTiming(sub.submittedAt, weekData.startDate);
+
+        let studentName = sub.student_name;
+        if (!studentName) {
+            const userSnap = await db.collection(USERS_COLLECTION).doc(email).get();
+            studentName = userSnap.exists ? userSnap.data()?.name : null;
+        }
 
         leaderboardUsers.push({
             participantId: await getParticipantId(db, email, { dryRun }),
-            name: sub.student_name || userDoc.name || 'Unknown Participant',
-            ...penalized.finalScores,
+            name: studentName || 'Unknown Participant',
+            ...finalScores,
             submittedAtMs: timing.submittedAtMs,
-            submissionOffsetMs: timing.submissionOffsetMs,
-            plagiarismFlag: penalized.plagiarismFlag,
-            disqualified: penalized.disqualified,
-            penaltyApplied: penalized.penaltyApplied
+            submissionOffsetMs: timing.submissionOffsetMs
         });
 
         if (!dryRun) {
             // Save final evaluation audit record on the submission document
             await sub.ref.update({
-                status: penalized.disqualified ? 'disqualified' : 'evaluated',
+                status: 'evaluated',
                 evaluation: {
-                    rawScores: penalized.rawScores,
-                    finalScores: penalized.finalScores,
-                    plagiarismFlag: penalized.plagiarismFlag,
-                    disqualified: penalized.disqualified,
-                    penaltyApplied: penalized.penaltyApplied,
-                    reasons: penalized.reasons,
-                    peerMatches: peerResult.matches.slice(0, 5),
+                    finalScores,
                     feedback: aiEval.feedback,
                     providerUsed: aiEval.providerUsed || 'unknown',
                     modelUsed: aiEval.modelUsed,
                     evaluatedAt: new Date().toISOString()
                 }
             });
-
-            // Update student's plagiarism strike history if user doc exists
-            if (userSnap.exists) {
-                const updatedHistory = penalized.plagiarismFlag
-                    ? [
-                        ...otherWeeksHistory,
-                        {
-                            weekId,
-                            reasons: penalized.reasons,
-                            penaltyApplied: penalized.penaltyApplied,
-                            recordedAt: new Date().toISOString()
-                        }
-                    ]
-                    : otherWeeksHistory;
-
-                await userRef.update({
-                    plagiarismStrikes: penalized.strikesAfter,
-                    plagiarismHistory: updatedHistory
-                });
-            }
         }
     }
 
-    // 5. Publish leaderboard/week_{weekId} and mark week completed
+    // 4. Publish leaderboard/week_{weekId} and mark week completed
     if (!dryRun) {
         await leaderboardRef.set({
             weekNo: Number(weekId),
@@ -293,20 +239,18 @@ export async function processWeek(db, weekDocSnap, { force = false, dryRun = fal
         await weekRef.update({
             evaluationStatus: 'completed',
             evaluatedAt: FieldValue.serverTimestamp(),
-            evaluatedCount: leaderboardUsers.length,
-            plagiarismFlaggedCount: totalFlagged
+            evaluatedCount: leaderboardUsers.length
         });
     }
 
     console.log(
-        `Week ${weekId}: ${dryRun ? '[DRY RUN] Would publish' : 'Published'} ${leaderboardDocId} with ${leaderboardUsers.length} students (${totalFlagged} plagiarism-flagged).`
+        `Week ${weekId}: ${dryRun ? '[DRY RUN] Would publish' : 'Published'} ${leaderboardDocId} with ${leaderboardUsers.length} students.`
     );
 
     return {
         weekId,
         status: 'completed',
-        count: leaderboardUsers.length,
-        flagged: totalFlagged
+        count: leaderboardUsers.length
     };
 }
 
@@ -350,7 +294,6 @@ async function main() {
         candidateWeeks.push(docSnap);
     }
 
-    // Process weeks in chronological week-number order so progressive strikes apply in order!
     candidateWeeks.sort((a, b) => Number(a.data().id) - Number(b.data().id));
 
     if (candidateWeeks.length === 0) {

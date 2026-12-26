@@ -46,7 +46,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run automated AI + plagiarism evaluation
+      - name: Run automated AI evaluation
         env:
           # Week start dates are stored as local time without an offset. Runners default to UTC.
           TZ: Asia/Kolkata

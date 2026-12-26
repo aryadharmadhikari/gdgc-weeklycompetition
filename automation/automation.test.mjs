@@ -1,19 +1,13 @@
 // automation/automation.test.mjs
-// Automated unit tests for peer plagiarism detection, AI scoring, progressive penalties,
-// OpenRouter JSON parsing & fallback routing, and closed-week detection.
+// Automated unit tests for AI scoring, Groq/OpenRouter fallback routing,
+// closed-week detection, submission-speed timing, email redaction, and participant IDs.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
     parseExplanationAndQna,
-    normalizeCodeTokens,
-    detectWeekPeerPlagiarism
-} from './plagiarism.mjs';
-import {
     clampRawScores,
-    determinePlagiarismVerdict,
-    applyProgressivePenalty,
     computeSubmissionTiming
 } from './scoring.mjs';
 import {
@@ -32,150 +26,6 @@ test('parseExplanationAndQna extracts the explanation and QnA cleanly', () => {
     const noExpl = parseExplanationAndQna('Just a note');
     assert.equal(noExpl.explanation, '');
     assert.equal(noExpl.qna, 'Just a note');
-});
-
-test('detectWeekPeerPlagiarism catches renamed-variable final-question code copy and ignores unique solutions', () => {
-    const studentACode = `
-        int checkMirror(char *str) {
-            int left = 0;
-            int right = strlen(str) - 1;
-            while (left < right) {
-                while (left < right && !isalnum(str[left])) left++;
-                while (left < right && !isalnum(str[right])) right--;
-                if (tolower(str[left]) != tolower(str[right])) {
-                    return 0;
-                }
-                left++;
-                right--;
-            }
-            return 1;
-        }
-    `;
-
-    // Student B renamed variables, changed comments, and reformatted whitespace
-    const studentBCode = `
-        // Copied solution with renamed vars
-        int isPalindrome(char *input) {
-            int i = 0;
-            int j = strlen(input) - 1;
-            while (i < j) {
-                while (i < j && !isalnum(input[i])) i++;
-                while (i < j && !isalnum(input[j])) j--;
-                if (tolower(input[i]) != tolower(input[j])) { return 0; }
-                i++;
-                j++; j -= 2; // tiny tweak still overwhelmingly similar
-            }
-            return 1;
-        }
-    `;
-
-    // Student C wrote a genuinely different approach (sanitized copy + reverse comparison)
-    const studentCCode = `
-        def mirror_check(s):
-            filtered = [ch.lower() for ch in s if ch.isalnum()]
-            reversed_chars = list(reversed(filtered))
-            for idx in range(len(filtered)):
-                if filtered[idx] != reversed_chars[idx]:
-                    return False
-            return True
-    `;
-
-    const submissions = [
-        {
-            student_email: 'a@dbit.in',
-            student_name: 'Student A',
-            solutions: [
-                { title: 'Q1', language: 'c', code: 'int f(){return 1;}' },
-                { title: 'Q2', language: 'c', code: 'int g(){return 2;}' },
-                { title: 'Q3', language: 'c', code: 'int h(){return 3;}' },
-                { title: 'Q4', language: 'c', code: studentACode, qna: 'Use two pointers moving inward while skipping non-alphanumeric characters.|||EXPL|||' }
-            ]
-        },
-        {
-            student_email: 'b@dbit.in',
-            student_name: 'Student B',
-            solutions: [
-                { title: 'Q1', language: 'c', code: 'int f(){return 1;}' },
-                { title: 'Q2', language: 'c', code: 'int g(){return 2;}' },
-                { title: 'Q3', language: 'c', code: 'int h(){return 3;}' },
-                { title: 'Q4', language: 'c', code: studentBCode, qna: 'Iterate from both ends ignoring symbols and compare lowercase letters.|||EXPL|||' }
-            ]
-        },
-        {
-            student_email: 'c@dbit.in',
-            student_name: 'Student C',
-            solutions: [
-                { title: 'Q1', language: 'python', code: 'print(1)' },
-                { title: 'Q2', language: 'python', code: 'print(2)' },
-                { title: 'Q3', language: 'python', code: 'print(3)' },
-                { title: 'Q4', language: 'python', code: studentCCode, qna: 'Filter alphanumeric characters into a list, build its reverse, and verify every index matches.|||EXPL|||' }
-            ]
-        }
-    ];
-
-    const tokensA = normalizeCodeTokens(studentACode, 'c');
-    assert.ok(tokensA.length >= 35, 'Expected final code to have enough normalized tokens');
-
-    const map = detectWeekPeerPlagiarism(submissions);
-    assert.equal(map.get('a@dbit.in').peerPlagiarismDetected, true);
-    assert.equal(map.get('b@dbit.in').peerPlagiarismDetected, true);
-    assert.equal(map.get('c@dbit.in').peerPlagiarismDetected, false);
-});
-
-test('applyProgressivePenalty enforces Rulebook 50% deduction on 1st offense and 0 marks on 2nd offense', () => {
-    const clean = applyProgressivePenalty({
-        rawScores: { q1_score: 5, q2_score: 5, q3_score: 5, q4_score: 5 },
-        isPlagiarized: false,
-        priorStrikes: 0
-    });
-    assert.deepEqual(clean.finalScores, { q1_score: 5, q2_score: 5, q3_score: 5, q4_score: 5, total_score: 20 });
-    assert.equal(clean.disqualified, false);
-    assert.equal(clean.strikesAfter, 0);
-
-    // 1st offense: 20 -> 10 marks, strikes 0 -> 1
-    const firstOffense = applyProgressivePenalty({
-        rawScores: { q1_score: 5, q2_score: 5, q3_score: 5, q4_score: 5 },
-        isPlagiarized: true,
-        priorStrikes: 0,
-        reasons: ['Peer plagiarism detected (94% code similarity)']
-    });
-    assert.deepEqual(firstOffense.finalScores, { q1_score: 5, q2_score: 5, q3_score: 0, q4_score: 0, total_score: 10 });
-    assert.equal(firstOffense.disqualified, false);
-    assert.equal(firstOffense.strikesAfter, 1);
-
-    // 2nd offense: 0 marks + disqualified, strikes 1 -> 2
-    const secondOffense = applyProgressivePenalty({
-        rawScores: { q1_score: 5, q2_score: 5, q3_score: 5, q4_score: 5 },
-        isPlagiarized: true,
-        priorStrikes: 1,
-        reasons: ['Prompt injection attempt detected']
-    });
-    assert.deepEqual(secondOffense.finalScores, { q1_score: 0, q2_score: 0, q3_score: 0, q4_score: 0, total_score: 0 });
-    assert.equal(secondOffense.disqualified, true);
-    assert.equal(secondOffense.strikesAfter, 2);
-});
-
-test('determinePlagiarismVerdict avoids false positives on clean code and flags real integrity issues', () => {
-    // Clean textbook code with moderate AI suspicion (70%) and matching explanation -> NOT flagged
-    const honest = determinePlagiarismVerdict(
-        { peerPlagiarismDetected: false },
-        { ai_plagiarism_confidence: 70, explanation_mismatch: false, hardcoding_detected: false, prompt_injection_detected: false }
-    );
-    assert.equal(honest.isPlagiarized, false);
-
-    // High AI confidence (88%) + explanation mismatch -> FLAGGED
-    const aiCopy = determinePlagiarismVerdict(
-        { peerPlagiarismDetected: false },
-        { ai_plagiarism_confidence: 88, explanation_mismatch: true }
-    );
-    assert.equal(aiCopy.isPlagiarized, true);
-
-    // Prompt injection -> FLAGGED
-    const injection = determinePlagiarismVerdict(
-        { peerPlagiarismDetected: false },
-        { prompt_injection_detected: true }
-    );
-    assert.equal(injection.isPlagiarized, true);
 });
 
 test('clampRawScores strictly bounds out-of-range LLM scores', () => {
@@ -228,11 +78,6 @@ test('evaluateSubmissionWithAI uses Groq first, falls back across Groq models, a
                             q2_score: 1,
                             q3_score: 5,
                             q4_score: 5,
-                            explanation_mismatch: false,
-                            ai_plagiarism_confidence: 20,
-                            hardcoding_detected: false,
-                            prompt_injection_detected: false,
-                            integrity_reason: '',
                             feedback: { q1: 'Good', q2: 'Good', q3: 'Good', q4: 'Clear logic' }
                         })
                     }
@@ -303,11 +148,6 @@ test('evaluateSubmissionWithAI works with GROQ_API_KEY alone', async () => {
                             q1_score: 1,
                             q2_score: 0,
                             q3_score: 4,
-                            explanation_mismatch: false,
-                            ai_plagiarism_confidence: 15,
-                            hardcoding_detected: false,
-                            prompt_injection_detected: false,
-                            integrity_reason: '',
                             feedback: { q1: 'Good', q2: 'Wrong', q3: 'Solid' }
                         })
                     }
@@ -431,4 +271,44 @@ test('a dry run saves no participant IDs or leaderboard', async () => {
     const before = db.store.size;
     await processWeek(db, db.snapshot('weeks/week1'), { dryRun: true });
     assert.equal(db.store.size, before);
+});
+
+test('identical code submissions receive full scores with no plagiarism deductions', async () => {
+    const identicalCode = `
+        int checkMirror(char *str) {
+            int left = 0, right = strlen(str) - 1;
+            while (left < right) {
+                while (left < right && !isalnum(str[left])) left++;
+                while (left < right && !isalnum(str[right])) right--;
+                if (tolower(str[left]) != tolower(str[right])) return 0;
+                left++; right--;
+            }
+            return 1;
+        }
+    `;
+    const db = createFakeDb({
+        'weeks/week1': { id: 1, startDate: '2026-01-05T00:00', questions: [{}] },
+        'submissions/week_1_a@x.edu': {
+            weekId: '1',
+            student_email: 'a@x.edu',
+            student_name: 'Asha',
+            solutions: [{ language: 'c', code: identicalCode, qna: 'Two pointers.|||EXPL|||' }],
+            aiEvaluation: { q1_score: 5, total_score: 5 }
+        },
+        'submissions/week_1_b@y.edu': {
+            weekId: '1',
+            student_email: 'b@y.edu',
+            student_name: 'Bilal',
+            solutions: [{ language: 'c', code: identicalCode, qna: 'Two pointers.|||EXPL|||' }],
+            aiEvaluation: { q1_score: 5, total_score: 5 }
+        }
+    });
+
+    await processWeek(db, db.snapshot('weeks/week1'), {});
+
+    const [asha, bilal] = db.store.get('leaderboard/week_1').users;
+    assert.equal(asha.total_score, 5);
+    assert.equal(bilal.total_score, 5);
+    assert.equal(asha.plagiarismFlag, undefined);
+    assert.equal(bilal.plagiarismFlag, undefined);
 });

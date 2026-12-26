@@ -1,72 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import './AdminPanel.css';
 import { addQuizWeek, deleteQuizWeek, getNextWeekNumber, getAllQuizWeeksForAdmin, getWeekDeadline, getExtensionMinutes, isWeekLive } from '../services/quizService';
+import SolutionEditor from './SolutionEditor';
 import { useAuth } from '../contexts/useAuth';
 
 const DEFAULT_QUESTION_COUNT = 4;
-
-// --- SUB-COMPONENT: Multi-Language Solution Input ---
-const SolutionInput = ({ solutions, onChange }) => {
-    // Local state to toggle views only
-    const [activeLang, setActiveLang] = useState('javascript');
-
-    const languages = [
-        { id: 'javascript', label: 'JS' },
-        { id: 'python', label: 'Python' },
-        { id: 'java', label: 'Java' },
-        { id: 'c', label: 'C' },
-        { id: 'cpp', label: 'C++' }
-    ];
-
-    const currentCode = solutions?.[activeLang] || '';
-
-    const handleCodeChange = (e) => {
-        // Create a copy of the solutions object and update the specific language
-        const updatedSolutions = {
-            ...solutions,
-            [activeLang]: e.target.value
-        };
-        onChange(updatedSolutions);
-    };
-
-    return (
-        <div style={{ marginTop: '10px', border: '1px solid #d0d5dd', borderRadius: '8px', overflow: 'hidden' }}>
-            {/* Language Tabs */}
-            <div style={{ display: 'flex', background: '#f8f9fa', borderBottom: '1px solid #d0d5dd' }}>
-                {languages.map(lang => (
-                    <button
-                        key={lang.id}
-                        type="button"
-                        onClick={() => setActiveLang(lang.id)}
-                        style={{
-                            flex: 1,
-                            padding: '8px',
-                            border: 'none',
-                            background: activeLang === lang.id ? '#fff' : 'transparent',
-                            color: activeLang === lang.id ? '#1a73e8' : '#666',
-                            fontWeight: activeLang === lang.id ? 'bold' : 'normal',
-                            borderBottom: activeLang === lang.id ? '2px solid #1a73e8' : 'none',
-                            cursor: 'pointer',
-                            fontSize: '0.85rem'
-                        }}
-                    >
-                        {lang.label}
-                    </button>
-                ))}
-            </div>
-
-            {/* Code Textarea */}
-            <textarea
-                className="code-input"
-                style={{ border: 'none', borderRadius: 0, borderTop: 'none' }}
-                rows={6}
-                placeholder={`Enter ${activeLang} solution here...`}
-                value={currentCode}
-                onChange={handleCodeChange}
-            />
-        </div>
-    );
-};
 
 // --- MAIN ADMIN COMPONENT ---
 const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
@@ -76,6 +14,9 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
     const [viewMode, setViewMode] = useState('dashboard');
     const [isLoading, setIsLoading] = useState(false);
     const [loadError, setLoadError] = useState('');
+
+    const isSolutionMode = pageType === 'Explanation';
+    const [solutionWeek, setSolutionWeek] = useState(null);
 
     // DATA STATES
     const [allWeeks, setAllWeeks] = useState([]);
@@ -128,8 +69,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
             prompt: '',
             testCases: '',
             isMaster: i === DEFAULT_QUESTION_COUNT - 1,
-            isOpen: i === 0,
-            solutionCode: {}
+            isOpen: i === 0
         })));
 
         setIsLoading(false);
@@ -143,6 +83,11 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
     };
 
     const handleEditWeek = (weekData) => {
+        if (isSolutionMode) {
+            setSolutionWeek(weekData);
+            setViewMode('solutions');
+            return;
+        }
         setEditingWeekNum(weekData.id);
         setEditingWeekDocId(weekData.docId || `week${weekData.id}`);
         setIsEditingExisting(true);
@@ -156,26 +101,22 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
 
         // Parse database questions back to state
         const parsedQuestions = (weekData.questions || []).map((q, idx) => {
-            // Handle legacy data where solutionCode might be a string
-            let safeSolutions = {};
-            if (typeof q.solutionCode === 'string') {
-                safeSolutions = { javascript: q.solutionCode }; // Default old strings to JS
-            } else {
-                safeSolutions = q.solutionCode || {};
-            }
-
             return {
                 ...q,
                 testCases: Array.isArray(q.testCases) ? q.testCases.join('\n') : (q.testCases || ''),
                 prompt: q.prompt || q.description || '',
-                explanation: q.explanation || '',
-                solutionCode: safeSolutions, // Ensure object structure
                 isOpen: idx === 0
             };
         });
 
         setQuestions(parsedQuestions);
         setViewMode('editor');
+    };
+
+    const handleSolutionsSaved = async () => {
+        setViewMode('dashboard');
+        await loadDashboard();
+        await onWeeksUpdated?.();
     };
 
     const updateQuestion = (index, field, value) => {
@@ -193,8 +134,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
             prompt: '',
             testCases: '',
             isMaster: false,
-            isOpen: true,
-            solutionCode: {} // Initialize empty object for solutions
+            isOpen: true
         };
         setQuestions(prev => [...prev.map(q => ({ ...q, isOpen: false })), newQ]);
     };
@@ -273,12 +213,13 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
         setIsLoading(true);
         try {
             const formattedQuestions = questions.map((q, i) => ({
-                id: `w${editingWeekNum}q${i + 1}`,
+                // Solutions are stored by question ID, so a saved question must keep its own.
+                id: typeof q.id === 'string' ? q.id : `w${editingWeekNum}q${q.id}`,
                 title: q.title || `Question ${i + 1}`,
                 prompt: q.prompt,
                 testCases: q.testCases.split('\n').filter(t => t.trim()),
                 isMaster: q.isMaster,
-                // Preserve existing solutions/explanations when editing from Quiz page
+                // Older weeks keep their solutions here until they are saved in the solution editor.
                 solutionCode: q.solutionCode || {},
                 explanation: q.explanation || ''
             }));
@@ -310,9 +251,11 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
             {loadError && <p role="alert" style={{ color: '#c5221f' }}>{loadError}</p>}
 
             <div className="dashboard-grid">
-                <button className="create-new-btn" onClick={handleCreateNew} disabled={isLoading}>
-                    <span style={{ fontSize: '1.5rem' }}>+</span> Create New Week
-                </button>
+                {!isSolutionMode && (
+                    <button className="create-new-btn" onClick={handleCreateNew} disabled={isLoading}>
+                        <span style={{ fontSize: '1.5rem' }}>+</span> Create New Week
+                    </button>
+                )}
 
                 {allWeeks.map((week) => (
                     <div key={week.docId || week.id} className="week-card" onClick={() => handleEditWeek(week)}>
@@ -324,6 +267,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                             {week.questions?.length || 0} Questions
                             {getExtensionMinutes(week) > 0 && ` • +${getExtensionMinutes(week)}m ext`}
                             {week.evaluationStatus === 'completed' && ' • Results published'}
+                            {week.solutionsReleased && ' • Solutions released'}
                             {week.evaluationStatus === 'graded' && ' • Graded, not published'}
                             {week.evaluationStatus === 'in_progress' && ' • Grading not finished'}
                         </div>
@@ -471,31 +415,6 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                                     <textarea className="code-input" rows={3} value={q.testCases} onChange={e => updateQuestion(index, 'testCases', e.target.value)} />
                                 </div>
 
-                                {/* 💡 CONDITIONAL FIELDS: Only show for Explanations Page */}
-                                {pageType === 'Explanation' && (
-                                    <div style={{ marginTop: '15px', paddingTop: '15px', borderTop: '1px dashed #ccc' }}>
-                                        <div className="input-group">
-                                            <label style={{color:'#1a73e8'}}>Solution Code (Multi-Language)</label>
-
-                                            {/* ✨ NEW: Multi-Language Input Component */}
-                                            <SolutionInput
-                                                solutions={q.solutionCode}
-                                                onChange={(newSolutions) => updateQuestion(index, 'solutionCode', newSolutions)}
-                                            />
-
-                                        </div>
-                                        <div className="input-group" style={{marginTop:'15px'}}>
-                                            <label style={{color:'#1a73e8'}}>Detailed Explanation Text</label>
-                                            <textarea
-                                                rows={4}
-                                                placeholder="Explain the logic here..."
-                                                value={q.explanation}
-                                                onChange={e => updateQuestion(index, 'explanation', e.target.value)}
-                                            />
-                                        </div>
-                                    </div>
-                                )}
-
                                 <button className="btn" style={{color:'red', fontSize:'0.8rem', padding:0, marginTop:'10px'}} onClick={() => removeQuestion(index)}>Delete Question</button>
                             </div>
                         )}
@@ -528,7 +447,15 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                     <h2>Admin Console</h2>
                     <button onClick={onClose} style={{ border: 'none', background: 'none', fontSize: '1.5rem', cursor: 'pointer' }}>&times;</button>
                 </div>
-                {viewMode === 'dashboard' ? renderDashboard() : renderEditor()}
+                {viewMode === 'dashboard' && renderDashboard()}
+                {viewMode === 'editor' && renderEditor()}
+                {viewMode === 'solutions' && (
+                    <SolutionEditor
+                        week={solutionWeek}
+                        onCancel={() => setViewMode('dashboard')}
+                        onSaved={handleSolutionsSaved}
+                    />
+                )}
             </div>
         </div>
     );

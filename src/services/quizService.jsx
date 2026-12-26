@@ -5,7 +5,6 @@ import {
     setDoc,
     getDoc,
     getDocs,
-    deleteDoc,
     onSnapshot,
     query,
     where,
@@ -13,7 +12,8 @@ import {
     serverTimestamp,
     updateDoc,
     increment,
-    arrayUnion
+    arrayUnion,
+    writeBatch
 } from "firebase/firestore";
 
 // COLLECTION CONSTANTS
@@ -21,6 +21,7 @@ const WEEKS_COLLECTION = "weeks";
 const SUBMISSIONS_COLLECTION = "submissions";
 const USERS_COLLECTION = "users";
 const LEADERBOARD_COLLECTION = "leaderboard";
+const SOLUTIONS_COLLECTION = "solutions";
 
 const SUBMISSION_WINDOW_HOURS = 2;
 const SUBMISSION_WINDOW_MS = SUBMISSION_WINDOW_HOURS * 60 * 60 * 1000;
@@ -262,6 +263,8 @@ export const addQuizWeek = async (weekId, weekTitle, questions, isVisible, start
             startDate: startDate || null,
             extensionMinutes: sanitizedExtension,
             questions: questions,
+            // Reopening a contest must not leave its solutions visible.
+            ...(!isWeekExpired({ startDate, extensionMinutes }) && { solutionsReleased: false }),
             lastUpdated: serverTimestamp()
         }, { merge: true });
 
@@ -278,9 +281,12 @@ export const addQuizWeek = async (weekId, weekTitle, questions, isVisible, start
 export const deleteQuizWeek = async (weekId, docId = null) => {
     try {
         const weekDocId = docId || `week${weekId}`;
-        const weekRef = doc(db, WEEKS_COLLECTION, weekDocId);
 
-        await deleteDoc(weekRef);
+        // The solutions would attach to a new week with the same number.
+        const batch = writeBatch(db);
+        batch.delete(doc(db, SOLUTIONS_COLLECTION, weekDocId));
+        batch.delete(doc(db, WEEKS_COLLECTION, weekDocId));
+        await batch.commit();
         return { success: true };
     } catch (error) {
         console.error("Error deleting week:", error);

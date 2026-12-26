@@ -88,7 +88,14 @@
 .btn-save:hover { background: #d0d0d0; }
 .btn-publish { background: #1a73e8; color: white; }
 .btn-publish:hover { background: #1557b0; }
+.footer-actions .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-danger { background: #d93025; color: white; }
 .btn-danger:hover:not(:disabled) { background: #b3261e; }
 .btn-danger:disabled { opacity: 0.6; cursor: not-allowed; }
 .btn-add { background: transparent; color: #1a73e8; border: 1px solid #1a73e8; width: 100%; margin-top: 10px; }
+/* --- Solution editor --- */
+.solution-editor-label { color: #666; font-size: 0.8rem; font-weight: bold; text-transform: uppercase; }
+.solution-editor-week { color: #1a73e8; font-size: 1.5rem; font-weight: bold; }
+.solution-status { margin: 0 0 20px; padding: 12px 15px; background: #f1f3f4; border-radius: 8px; color: #3c4043; }
+.solution-error { margin: 0; padding: 12px 24px; background: #fce8e6; color: #c5221f; }
+.solution-prompt { margin-top: 0; color: #3c4043; white-space: pre-wrap; }

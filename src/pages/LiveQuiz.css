@@ -489,6 +489,14 @@
     box-shadow: 0 2px 5px rgba(219, 68, 55, 0.1);
 }
 /* --- Submission result and answer review --- */
+.solution-pending {
+    margin: 0.75rem 0 0;
+    padding: 1rem;
+    border: 1px dashed var(--google-border-grey);
+    border-radius: 8px;
+    color: var(--google-text-light);
+}
+
 .draft-notice {
     margin: 0 0 1.5rem;
     padding: 0.75rem 1rem;

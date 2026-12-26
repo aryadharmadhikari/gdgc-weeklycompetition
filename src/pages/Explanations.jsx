@@ -6,6 +6,7 @@ import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 import StudentAnswer from '../components/quiz/StudentAnswer';
 import { getSolutionWeeks, getUserSubmission } from '../services/quizService';
+import { getOfficialSolutions } from '../services/solutionService';
 import { parseSubmission } from '../services/submissionFormat';
 
 const AdminPanel = lazy(() => import('../Admin/AdminPanel'));
@@ -93,7 +94,7 @@ const ExplanationViewer = ({ text }) => (
 );
 
 // --- COMPONENT: Accordion Item ---
-const ExplanationAccordion = ({ question, answer, isOpen, onClick }) => {
+const ExplanationAccordion = ({ question, answer, isReleased, solution, isOpen, onClick }) => {
     return (
         <div className={`question-card ${question.isMaster ? 'master-question' : ''}`}>
             <div className="question-header" onClick={onClick}>
@@ -118,16 +119,19 @@ const ExplanationAccordion = ({ question, answer, isOpen, onClick }) => {
                         {answer && <StudentAnswer {...answer} />}
                         <section className="answer-column">
                             <h4 className="question-title">Official Solution</h4>
-                            {/* Passes the solutionCode object/string from DB to the editor */}
-                            <ReadOnlyCodeEditor
-                                key={answer?.lang} // Selects the language again once the answer has loaded
-                                solutions={question.solutionCode}
-                                preferredLang={answer?.lang}
-                            />
+                            {isReleased ? (
+                                <ReadOnlyCodeEditor
+                                    key={`${answer?.lang} ${Boolean(solution)}`} // Selects the language again once both have loaded
+                                    solutions={solution?.solutionCode}
+                                    preferredLang={answer?.lang}
+                                />
+                            ) : (
+                                <p className="solution-pending">The official solution will be released with the results.</p>
+                            )}
                         </section>
                     </div>
 
-                    <ExplanationViewer text={question.explanation} />
+                    {isReleased && <ExplanationViewer text={solution?.explanation} />}
                 </div>
             )}
         </div>
@@ -146,6 +150,8 @@ const Explanations = () => {
     const [error, setError] = useState('');
     const [submission, setSubmission] = useState(null);
     const [submissionError, setSubmissionError] = useState('');
+    const [solutions, setSolutions] = useState(null);
+    const [solutionError, setSolutionError] = useState('');
 
     const fetchData = useCallback(async () => {
         setLoading(true);
@@ -197,7 +203,22 @@ const Explanations = () => {
         return () => { isStale = true; };
     }, [selectedWeek, userEmail]);
 
-    const currentQuestions = allData[selectedWeek]?.questions || [];
+    const currentWeek = allData[selectedWeek];
+    useEffect(() => {
+        setSolutions(null);
+        setSolutionError('');
+        if (!currentWeek?.solutionsReleased) return;
+
+        let isStale = false;
+        getOfficialSolutions(currentWeek)
+            .then(released => { if (!isStale) setSolutions(released); })
+            .catch(() => {
+                if (!isStale) setSolutionError('Could not load the official solutions. Please refresh.');
+            });
+        return () => { isStale = true; };
+    }, [currentWeek]);
+
+    const currentQuestions = currentWeek?.questions || [];
     const answerFor = (questionId) => submission && {
         ...submission.solutions[questionId],
         explanation: submission.explanations[questionId]
@@ -263,6 +284,7 @@ const Explanations = () => {
 
                     {error && <div className="quiz-error-message">{error}</div>}
                     {submissionError && <div className="quiz-error-message">{submissionError}</div>}
+                    {solutionError && <div className="quiz-error-message">{solutionError}</div>}
 
                     <div className="questions-container">
                         {loading ? (
@@ -273,6 +295,8 @@ const Explanations = () => {
                                     key={question.id}
                                     question={question}
                                     answer={answerFor(question.id)}
+                                    isReleased={Boolean(currentWeek.solutionsReleased)}
+                                    solution={solutions?.[question.id]}
                                     isOpen={openQuestionId === question.id}
                                     onClick={() => handleToggle(question.id)}
                                 />
@@ -281,7 +305,7 @@ const Explanations = () => {
                             <div style={{textAlign:'center', padding:'3rem', color:'#666'}}>
                                 {selectedWeek
                                     ? `No solutions found for Week ${selectedWeek}.`
-                                    : 'Solutions appear here after each week closes.'}
+                                    : 'Each contest appears here after it closes.'}
                             </div>
                         )}
                     </div>

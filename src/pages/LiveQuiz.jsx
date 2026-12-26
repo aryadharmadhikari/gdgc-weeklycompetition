@@ -6,6 +6,7 @@ import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 
 import { getQuizWeeks, subscribeToQuizWeeks, submitQuizWeek, getUserSubmission, getWeekDeadline, isWeekExpired, WeekClosedError } from '../services/quizService';
+import { joinExplanation, parseSubmission } from '../services/submissionFormat';
 
 const AdminPanel = lazy(() => import('../Admin/AdminPanel'));
 
@@ -119,22 +120,6 @@ const QuestionAccordion = ({ question, solution, onSolutionChange, qna, onQnaCha
     </div>
 );
 
-// The final question's logic explanation is stored inside its qna field, before this marker.
-const EXPLANATION_SEPARATOR = '|||EXPL|||';
-
-const parseSubmission = (submission) => {
-    const parsed = { solutions: {}, qna: {}, explanations: {} };
-    submission.solutions.forEach(({ questionId, code, language, qna }) => {
-        parsed.solutions[questionId] = { code, lang: language };
-        if (qna?.includes(EXPLANATION_SEPARATOR)) {
-            [parsed.explanations[questionId], parsed.qna[questionId]] = qna.split(EXPLANATION_SEPARATOR);
-        } else {
-            parsed.qna[questionId] = qna;
-        }
-    });
-    return parsed;
-};
-
 // --- MAIN COMPONENT ---
 const LiveQuiz = () => {
     const { user } = useAuth();
@@ -145,6 +130,7 @@ const LiveQuiz = () => {
     const [loading, setLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState('');
+    const [successMessage, setSuccessMessage] = useState('');
 
     const [allQuestions, setAllQuestions] = useState({});
     const [selectedWeek, setSelectedWeek] = useState(null);
@@ -238,6 +224,7 @@ const LiveQuiz = () => {
         const loadPreviousSubmission = async () => {
             setOpenQuestionId(null);
             setError('');
+            setSuccessMessage('');
             setAlreadySubmitted(false);
             setSubmissionCheckFailed(false);
             setSolutions({});
@@ -328,14 +315,14 @@ const LiveQuiz = () => {
 
         setIsSubmitting(true);
         setError('');
+        setSuccessMessage('');
 
         try {
             const formattedSolutions = currentQuestions.map((q, index) => {
                 let finalQna = qnaMessages[q.id] || '';
 
                 if (index === currentQuestions.length - 1) {
-                    const expl = explanations[q.id] || '';
-                    finalQna = `${expl}${EXPLANATION_SEPARATOR}${finalQna}`;
+                    finalQna = joinExplanation(explanations[q.id] || '', finalQna);
                 }
 
                 return {
@@ -359,8 +346,8 @@ const LiveQuiz = () => {
             );
 
             const actionType = alreadySubmitted ? "updated" : "submitted";
-            alert(`Success! Week ${selectedWeek} answers ${actionType}.`);
-            navigate('/leaderboard');
+            setAlreadySubmitted(true);
+            setSuccessMessage(`Week ${selectedWeek} answers ${actionType}. You can edit them until the contest ends, then review them on the Explanations page.`);
 
         } catch (err) {
             console.error(err);
@@ -450,7 +437,12 @@ const LiveQuiz = () => {
                             <div style={{textAlign:'center', padding:'2rem', color:'#666'}}>
                                 {selectedWeek
                                     ? `No questions found for Week ${selectedWeek}.`
-                                    : 'No competition is live yet. Check back soon.'}
+                                    : (
+                                        <>
+                                            No contest is open right now. To review a finished contest and your answers, go to{' '}
+                                            <Link to="/explanations">Explanations</Link>.
+                                        </>
+                                    )}
                             </div>
                         )}
                     </div>
@@ -487,6 +479,8 @@ const LiveQuiz = () => {
                                             : `Submit Week ${selectedWeek} Answers`
                                 }
                             </button>
+
+                            {successMessage && <p role="status" className="quiz-success-message">{successMessage}</p>}
 
                             {alreadySubmitted && !isExpired && (
                                 <p style={{

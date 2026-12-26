@@ -4,7 +4,9 @@ import './LiveQuiz.css';
 import { useAuth } from '../contexts/useAuth';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
-import { getSolutionWeeks } from '../services/quizService';
+import StudentAnswer from '../components/quiz/StudentAnswer';
+import { getSolutionWeeks, getUserSubmission } from '../services/quizService';
+import { parseSubmission } from '../services/submissionFormat';
 
 const AdminPanel = lazy(() => import('../Admin/AdminPanel'));
 
@@ -88,7 +90,7 @@ const ExplanationViewer = ({ text }) => (
 );
 
 // --- COMPONENT: Accordion Item ---
-const ExplanationAccordion = ({ question, isOpen, onClick }) => {
+const ExplanationAccordion = ({ question, answer, isOpen, onClick }) => {
     return (
         <div className={`question-card ${question.isMaster ? 'master-question' : ''}`}>
             <div className="question-header" onClick={onClick}>
@@ -109,6 +111,9 @@ const ExplanationAccordion = ({ question, isOpen, onClick }) => {
 
                     <TestCaseViewer testCases={question.testCases} />
 
+                    {answer && <StudentAnswer {...answer} />}
+
+                    <h4 className="question-title official-solution-title">Official Solution</h4>
                     {/* Passes the solutionCode object/string from DB to the editor */}
                     <ReadOnlyCodeEditor solutions={question.solutionCode} />
 
@@ -122,12 +127,15 @@ const ExplanationAccordion = ({ question, isOpen, onClick }) => {
 // --- MAIN PAGE COMPONENT ---
 const Explanations = () => {
     const { user } = useAuth();
+    const userEmail = user?.email;
     const [showAdminPanel, setShowAdminPanel] = useState(false);
     const [allData, setAllData] = useState({});
     const [selectedWeek, setSelectedWeek] = useState(null);
     const [openQuestionId, setOpenQuestionId] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [submission, setSubmission] = useState(null);
+    const [submissionError, setSubmissionError] = useState('');
 
     const fetchData = useCallback(async () => {
         setLoading(true);
@@ -162,7 +170,28 @@ const Explanations = () => {
         fetchData();
     }, [fetchData]); // Safe to add now because of useCallback
 
+    useEffect(() => {
+        setSubmission(null);
+        setSubmissionError('');
+        if (!selectedWeek || !userEmail) return;
+
+        // Ignore a slow response if the student has moved to another week.
+        let isStale = false;
+        getUserSubmission(userEmail, selectedWeek)
+            .then(saved => {
+                if (!isStale && saved?.solutions) setSubmission(parseSubmission(saved));
+            })
+            .catch(() => {
+                if (!isStale) setSubmissionError('Could not load your answers. Please refresh.');
+            });
+        return () => { isStale = true; };
+    }, [selectedWeek, userEmail]);
+
     const currentQuestions = allData[selectedWeek]?.questions || [];
+    const answerFor = (questionId) => submission && {
+        ...submission.solutions[questionId],
+        explanation: submission.explanations[questionId]
+    };
 
     const handleToggle = (questionId) => {
         setOpenQuestionId(prev => (prev === questionId ? null : questionId));
@@ -219,10 +248,11 @@ const Explanations = () => {
                     </nav>
 
                     <p className="quiz-subtitle">
-                        Select a week below to view official solutions and detailed explanations.
+                        Compare your answers with the official solutions and explanations.
                     </p>
 
                     {error && <div className="quiz-error-message">{error}</div>}
+                    {submissionError && <div className="quiz-error-message">{submissionError}</div>}
 
                     <div className="questions-container">
                         {loading ? (
@@ -232,6 +262,7 @@ const Explanations = () => {
                                 <ExplanationAccordion
                                     key={question.id}
                                     question={question}
+                                    answer={answerFor(question.id)}
                                     isOpen={openQuestionId === question.id}
                                     onClick={() => handleToggle(question.id)}
                                 />

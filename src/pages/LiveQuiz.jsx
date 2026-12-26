@@ -6,6 +6,7 @@ import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 
 import { getQuizWeeks, subscribeToQuizWeeks, submitQuizWeek, getUserSubmission, getWeekDeadline, isWeekExpired, WeekClosedError } from '../services/quizService';
+import { clearDraft, loadDraft, saveDraft } from '../services/answerDrafts';
 import { joinExplanation, parseSubmission } from '../services/submissionFormat';
 
 const AdminPanel = lazy(() => import('../Admin/AdminPanel'));
@@ -144,6 +145,8 @@ const LiveQuiz = () => {
     const [solutions, setSolutions] = useState({});
     const [qnaMessages, setQnaMessages] = useState({});
     const [explanations, setExplanations] = useState({}); // New state for explanations
+    const [unsentWeek, setUnsentWeek] = useState(null); // The week with answers not submitted yet
+    const [isDraftRestored, setIsDraftRestored] = useState(false);
 
     // 1. AUTH CHECK
     useEffect(() => {
@@ -233,44 +236,68 @@ const LiveQuiz = () => {
             setSolutions({});
             setQnaMessages({});
             setExplanations({});
+            setUnsentWeek(null);
+            setIsDraftRestored(false);
             setLoadingSubmission(true);
 
-            try {
-                const submission = await getUserSubmission(userEmail, selectedWeek);
-                if (isStale || !submission?.solutions) return;
+            let submission = null;
 
-                const previous = parseSubmission(submission);
-                setAlreadySubmitted(true);
-                setSolutions(previous.solutions);
-                setQnaMessages(previous.qna);
-                setExplanations(previous.explanations);
+            try {
+                submission = await getUserSubmission(userEmail, selectedWeek);
+                if (isStale) return;
+                setAlreadySubmitted(Boolean(submission?.solutions));
             } catch {
                 if (isStale) return;
                 setSubmissionCheckFailed(true);
                 setError("Could not check for a previous submission. Refresh before you submit.");
-            } finally {
-                if (!isStale) setLoadingSubmission(false);
             }
+
+            const draft = loadDraft(userEmail, selectedWeek, submission);
+            const answers = draft ?? (submission?.solutions && parseSubmission(submission));
+            if (answers) {
+                setSolutions(answers.solutions);
+                setQnaMessages(answers.qna);
+                setExplanations(answers.explanations);
+            }
+            setUnsentWeek(draft ? selectedWeek : null);
+            setIsDraftRestored(Boolean(draft));
+            setLoadingSubmission(false);
         };
 
         loadPreviousSubmission();
         return () => { isStale = true; };
     }, [selectedWeek, hasCurrentWeek, userEmail]);
 
+    useEffect(() => {
+        // Just after switching weeks, the answers still belong to the previous one.
+        if (unsentWeek && unsentWeek === selectedWeek) {
+            saveDraft(userEmail, selectedWeek, { solutions, qna: qnaMessages, explanations });
+        }
+    }, [unsentWeek, userEmail, selectedWeek, solutions, qnaMessages, explanations]);
+
     // An error can also open a question, which pushes the button and its message off screen.
     useEffect(() => {
         if (submitError) submitErrorRef.current?.scrollIntoView({ block: 'center' });
     }, [submitError]);
 
+    const markEdited = () => {
+        setUnsentWeek(selectedWeek);
+        setSubmitError('');
+        setSuccessMessage('');
+    };
+
     const handleSolutionChange = (questionId, newSolution) => {
+        markEdited();
         setSolutions(prev => ({ ...prev, [questionId]: newSolution }));
     };
 
     const handleQnaChange = (questionId, newQna) => {
+        markEdited();
         setQnaMessages(prev => ({ ...prev, [questionId]: newQna }));
     };
 
     const handleExplanationChange = (questionId, newExpl) => {
+        markEdited();
         setExplanations(prev => ({ ...prev, [questionId]: newExpl }));
     };
 
@@ -354,6 +381,9 @@ const LiveQuiz = () => {
             );
 
             const actionType = alreadySubmitted ? "updated" : "submitted";
+            clearDraft(user.email, selectedWeek);
+            setUnsentWeek(null);
+            setIsDraftRestored(false);
             setAlreadySubmitted(true);
             setSuccessMessage(`Week ${selectedWeek} answers ${actionType}. You can edit them until the contest ends, then review them on the Explanations page.`);
 
@@ -416,6 +446,12 @@ const LiveQuiz = () => {
                     </p>
 
                     {error && <div className="quiz-error-message">{error}</div>}
+
+                    {isDraftRestored && currentQuestions.length > 0 && (
+                        <p role="status" className="draft-notice">
+                            <strong>Your unsent answers were restored.</strong> Submit them before the contest ends.
+                        </p>
+                    )}
 
                     <div className="questions-container">
                         {loadingSubmission ? (

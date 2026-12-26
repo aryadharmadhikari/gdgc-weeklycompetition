@@ -487,3 +487,17 @@
     font-weight: 500;
     box-shadow: 0 2px 5px rgba(219, 68, 55, 0.1);
 }
+/* --- Submission result and answer review --- */
+.quiz-success-message {
+    max-width: 600px;
+    margin: 1rem auto 0;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background-color: #e6f4ea;
+    color: #137333;
+}
+
+.student-answer,
+.official-solution-title {
+    margin-top: 2rem;
+}

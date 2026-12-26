@@ -14,8 +14,8 @@ const publish = (db, options) => run(db, { action: 'publish', weekId: '1', schem
 
 function createDb() {
     return createFakeDb({
-        'weeks/week1': { id: '1', isVisible: true, startDate: '2026-01-05T00:00', questions },
-        'weeks/week2': { id: '2', isVisible: true, startDate: '2026-01-12T00:00', questions },
+        'weeks/week1': { id: '1', isVisible: true, startDate: '2026-01-05T00:00:00Z', questions },
+        'weeks/week2': { id: '2', isVisible: true, startDate: '2026-01-12T00:00:00Z', questions },
         'submissions/week_1_a@x.edu': submissionBy('a@x.edu'),
         'submissions/week_1_b@y.edu': submissionBy('b@y.edu'),
         'submissions/week_2_a@x.edu': submissionBy('a@x.edu', { weekId: '2' })
@@ -87,6 +87,15 @@ test('answers changed after grading must be graded again', async () => {
     await assert.rejects(publish(db), /1 ungraded/);
 });
 
+test('late submissions are neither graded nor published', async () => {
+    const db = createDb();
+    db.store.get('submissions/week_1_b@y.edu').submittedAt = '2026-01-05T03:00:00Z';
+    await grade(db);
+    await publish(db);
+    assert.ok(!db.store.has('evaluations/week_1_b@y.edu'));
+    assert.deepEqual(db.store.get('leaderboard/week_1').users.map(({ name }) => name), ['a']);
+});
+
 test('a dry run saves nothing', async () => {
     const db = createDb();
     const before = structuredClone([...db.store]);
@@ -96,7 +105,7 @@ test('a dry run saves nothing', async () => {
 
 test('open weeks and publishing without a week number are refused', async () => {
     const db = createDb();
-    const duringContest = new Date('2026-01-05T00:30:00');
+    const duringContest = new Date('2026-01-05T00:30:00Z');
     await assert.rejects(publish(db, { weekId: undefined }), /needs a week number/);
     await assert.rejects(publish(db, { now: duringContest }), /has not closed/);
     await assert.rejects(run(db, { action: 'other' }), /--action/);

@@ -8,7 +8,7 @@ import { loadSubmissions } from './submissions.mjs';
 export async function publishWeek(db, weekSnap, { scheme, dryRun = false }) {
     const week = weekSnap.data();
     scheme.assertCovers(week);
-    const submissions = await loadSubmissions(db, String(week.id));
+    const submissions = await loadSubmissions(db, week);
     const ungradedCount = submissions.filter(({ evaluation }) => !evaluation).length;
     if (submissions.length === 0) throw new Error(`Week ${week.id} has no submissions to publish.`);
     if (ungradedCount > 0) throw new Error(`Week ${week.id} still has ${ungradedCount} ungraded submissions.`);

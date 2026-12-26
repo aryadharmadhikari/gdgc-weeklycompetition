@@ -77,7 +77,7 @@ npm run dev
 
 Grading and publishing are separate steps, so the marks can be reviewed first. Both run from **Actions → Grade & Publish Contest → Run workflow**.
 
-1. **Grade** (after the contest closes): the AI marks each submission. Marks and remarks are saved in the private `evaluations` collection in Firestore. If the run stops at the AI's daily limit, run it again to continue.
+1. **Grade** (after the contest closes): the AI marks each submission. Marks and remarks are saved in the private `evaluations` collection in Firestore. Submissions sent after the deadline, including any extension, are ignored. If the run stops at the AI's daily limit, run it again to continue.
 2. **Review:** correct any marks in the Firebase console, under `evaluations` → `scores`. Do not grade again with **force** after this, because it overwrites the corrections.
 3. **Publish** (with the week number): puts the totals on the leaderboard. It refuses to run while any submission is ungraded.
 

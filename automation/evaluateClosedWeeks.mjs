@@ -9,12 +9,11 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { isWeekClosed } from './contestWindow.mjs';
 import { gradeWeek } from './gradeWeek.mjs';
 import { GradingScheme } from './gradingScheme.mjs';
 import { publishWeek } from './publishWeek.mjs';
 import { redactEmails } from './redact.mjs';
-
-const SUBMISSION_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 export async function run(db, { action, weekId, force = false, dryRun = false, scheme, now = new Date(), ...gradeOptions }) {
     if (!['grade', 'publish'].includes(action)) throw new Error('Use --action grade or --action publish.');
@@ -32,19 +31,6 @@ export async function run(db, { action, weekId, force = false, dryRun = false, s
             throw new Error('Grading did not finish.');
         }
     }
-}
-
-/**
- * Check if a week has passed its 2-hour submission window plus any admin extension (matches quizService.jsx).
- */
-export function isWeekClosed(weekData, now = new Date()) {
-    if (!weekData || !weekData.isVisible || !weekData.startDate) return false;
-    const start = new Date(weekData.startDate);
-    if (Number.isNaN(start.getTime())) return false;
-    const rawExt = Number(weekData.extensionMinutes);
-    const extraMs = Number.isFinite(rawExt) && rawExt > 0 ? Math.floor(rawExt) * 60 * 1000 : 0;
-    const deadline = new Date(start.getTime() + SUBMISSION_WINDOW_MS + extraMs);
-    return now > deadline;
 }
 
 /** With a week number, return that week even if it was published before. */

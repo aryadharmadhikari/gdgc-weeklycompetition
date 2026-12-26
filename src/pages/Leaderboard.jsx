@@ -68,13 +68,12 @@ const Leaderboard = () => {
 
                     // --- 3. AGGREGATE DATA ---
                     weekData.forEach(submission => {
-                        const email = submission.email;
-                        if (!email) return;
+                        const { participantId } = submission;
+                        if (!participantId) return;
 
-                        if (!aggregator[email]) {
-                            aggregator[email] = {
-                                id: email,
-                                email: email,
+                        if (!aggregator[participantId]) {
+                            aggregator[participantId] = {
+                                id: participantId,
                                 name: submission.name || "Unknown Participant",
                                 totalPoints: 0,
                                 questionsCompleted: 0,
@@ -86,23 +85,23 @@ const Leaderboard = () => {
 
                         const total = Number(submission.total_score) || 0;
 
-                        aggregator[email].totalPoints += total;
-                        aggregator[email].questionsCompleted += countSolved(submission);
+                        aggregator[participantId].totalPoints += total;
+                        aggregator[participantId].questionsCompleted += countSolved(submission);
 
                         // Push the valid week number for streak calculation (disqualified submissions do not earn streak credit)
                         if (!submission.disqualified) {
-                            aggregator[email].submittedWeeks.push(docWeekNo);
+                            aggregator[participantId].submittedWeeks.push(docWeekNo);
                         }
 
                         // Track submission speed for the last tie-breaker (prefer elapsed ms from week start, fallback to epoch ms)
                         const rawTiming = submission.submissionOffsetMs ?? submission.submittedAtMs;
                         const timingMs = rawTiming != null ? Number(rawTiming) : NaN;
                         if (Number.isFinite(timingMs) && timingMs >= 0) {
-                            aggregator[email].totalSubmissionTimeMs += timingMs;
-                            aggregator[email].timedSubmissionsCount++;
+                            aggregator[participantId].totalSubmissionTimeMs += timingMs;
+                            aggregator[participantId].timedSubmissionsCount++;
                         }
 
-                        if (submission.name) aggregator[email].name = submission.name;
+                        if (submission.name) aggregator[participantId].name = submission.name;
                     });
                 });
 

@@ -21,7 +21,8 @@ import {
     buildEvaluationMessages,
     evaluateSubmissionWithAI
 } from './llm.mjs';
-import { isWeekClosed } from './evaluateClosedWeeks.mjs';
+import { isWeekClosed, processWeek } from './evaluateClosedWeeks.mjs';
+import { redactEmails } from './redact.mjs';
 
 test('parseExplanationAndQna extracts the explanation and QnA cleanly', () => {
     const parsed = parseExplanationAndQna('Two-pointer linear scan O(n)|||EXPL|||Any edge case?');
@@ -349,4 +350,85 @@ test('computeSubmissionTiming ranks faster submitter with lower offset for the s
 
     const missing = computeSubmissionTiming(null, weekStart);
     assert.deepEqual(missing, { submittedAtMs: null, submissionOffsetMs: null });
+});
+
+test('redactEmails removes student emails from messages, document paths and stacks', () => {
+    const path = 'No document to update: projects/p/databases/(default)/documents/submissions/week_3_first.last+x@college.edu.in';
+    assert.equal(
+        redactEmails(path),
+        'No document to update: projects/p/databases/(default)/documents/submissions/[email]'
+    );
+    assert.equal(redactEmails('a@b.com and c@d.org failed'), '[email] and [email] failed');
+    assert.doesNotMatch(redactEmails(new Error('Failed for a@b.com')), /a@b\.com/);
+    assert.equal(redactEmails('Rate limit reached (429)'), 'Rate limit reached (429)');
+});
+
+/** Minimal in-memory Firestore with the calls the grader uses. */
+function createFakeDb(seed) {
+    const store = new Map(Object.entries(seed));
+    const docRef = path => ({
+        id: path.split('/')[1],
+        get: async () => snapshot(path),
+        set: async data => { store.set(path, data); },
+        update: async data => { store.set(path, { ...store.get(path), ...data }); }
+    });
+    const snapshot = path => ({
+        id: path.split('/')[1],
+        ref: docRef(path),
+        exists: store.has(path),
+        data: () => store.get(path)
+    });
+    const collection = name => ({
+        doc: id => docRef(`${name}/${id}`),
+        where: (field, _operator, value) => ({
+            get: async () => [...store.keys()]
+                .filter(path => path.startsWith(`${name}/`) && store.get(path)[field] === value)
+                .map(snapshot)
+        })
+    });
+    return { store, collection, snapshot };
+}
+
+/** A submission that already has an AI result, so grading it needs no network. */
+function gradedSubmission(weekId, email, name) {
+    return {
+        weekId,
+        student_email: email,
+        student_name: name,
+        solutions: [],
+        aiEvaluation: { q1_score: 4, total_score: 4 }
+    };
+}
+
+function createTwoWeekDb() {
+    return createFakeDb({
+        'weeks/week1': { id: 1, startDate: '2026-01-05T00:00', questions: [{}] },
+        'weeks/week2': { id: 2, startDate: '2026-01-12T00:00', questions: [{}] },
+        'submissions/week_1_a@x.edu': gradedSubmission('1', 'a@x.edu', 'Asha'),
+        'submissions/week_1_b@y.edu': gradedSubmission('1', 'b@y.edu', 'Bilal'),
+        'submissions/week_2_a@x.edu': gradedSubmission('2', 'a@x.edu', 'Asha')
+    });
+}
+
+test('published leaderboards hold a stable random ID and no email', async () => {
+    const db = createTwoWeekDb();
+    await processWeek(db, db.snapshot('weeks/week1'), {});
+    await processWeek(db, db.snapshot('weeks/week2'), {});
+
+    const [asha, bilal] = db.store.get('leaderboard/week_1').users;
+    const [ashaNextWeek] = db.store.get('leaderboard/week_2').users;
+
+    assert.match(asha.participantId, /^[0-9a-f-]{36}$/);
+    assert.notEqual(asha.participantId, bilal.participantId);
+    assert.equal(ashaNextWeek.participantId, asha.participantId);
+    for (const week of ['week_1', 'week_2']) {
+        assert.doesNotMatch(JSON.stringify(db.store.get(`leaderboard/${week}`)), /@/);
+    }
+});
+
+test('a dry run saves no participant IDs or leaderboard', async () => {
+    const db = createTwoWeekDb();
+    const before = db.store.size;
+    await processWeek(db, db.snapshot('weeks/week1'), { dryRun: true });
+    assert.equal(db.store.size, before);
 });

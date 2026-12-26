@@ -9,6 +9,8 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { detectWeekPeerPlagiarism } from './plagiarism.mjs';
 import { evaluateSubmissionWithAI } from './llm.mjs';
+import { getParticipantId } from './participantIds.mjs';
+import { redactEmails } from './redact.mjs';
 import { determinePlagiarismVerdict, applyProgressivePenalty, computeSubmissionTiming, MARKS_PER_QUESTION } from './scoring.mjs';
 
 const WEEKS_COLLECTION = 'weeks';
@@ -85,7 +87,7 @@ function initFirestore() {
 /**
  * Evaluate a single closed week and publish its leaderboard document.
  */
-async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
+export async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
     const weekData = weekDocSnap.data();
     const weekId = String(weekData.id);
     const weekRef = weekDocSnap.ref;
@@ -135,19 +137,19 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
         const email = sub.student_email;
 
         if (!email) {
-            console.warn(`Skipping submission ${sub.docId}: missing student_email.`);
+            console.warn(`  [${i + 1}/${submissions.length}] Skipping submission: missing student_email.`);
             continue;
         }
 
         // Reuse checkpointed AI evaluation from a previous partial run unless --force
         if (!force && sub.aiEvaluation && typeof sub.aiEvaluation.total_score === 'number') {
-            console.log(`  [${i + 1}/${submissions.length}] Reusing cached AI evaluation for ${email}`);
+            console.log(`  [${i + 1}/${submissions.length}] Reusing cached AI evaluation`);
             aiResultsByEmail.set(email, sub.aiEvaluation);
             continue;
         }
 
         try {
-            console.log(`  [${i + 1}/${submissions.length}] Grading ${email}...`);
+            console.log(`  [${i + 1}/${submissions.length}] Grading submission...`);
             const aiEval = await evaluateSubmissionWithAI(weekData, sub);
             console.log(`    -> Score: ${aiEval.total_score}/${weekData.questions.length * MARKS_PER_QUESTION} (${aiEval.providerUsed}:${aiEval.modelUsed})`);
             aiResultsByEmail.set(email, aiEval);
@@ -171,7 +173,7 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
                 hitDailyQuota = true;
                 break;
             }
-            console.error(`  Error grading ${email}:`, err.message);
+            console.error(`  [${i + 1}/${submissions.length}] Error grading submission: ${redactEmails(err?.message ?? err)}`);
             hitDailyQuota = true;
             break;
         }
@@ -228,7 +230,7 @@ async function processWeek(db, weekDocSnap, { force = false, dryRun = false }) {
         const timing = computeSubmissionTiming(sub.submittedAt, weekData.startDate);
 
         leaderboardUsers.push({
-            email,
+            participantId: await getParticipantId(db, email, { dryRun }),
             name: sub.student_name || userDoc.name || 'Unknown Participant',
             ...penalized.finalScores,
             submittedAtMs: timing.submittedAtMs,
@@ -373,7 +375,7 @@ async function main() {
 const isDirectExecution = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop());
 if (isDirectExecution) {
     main().catch(err => {
-        console.error('Fatal evaluator error:', err);
+        console.error('Fatal evaluator error:', redactEmails(err));
         process.exit(1);
     });
 }

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { parseExplanationAndQna, computeSubmissionTiming } from './scoring.mjs';
 import { extractJsonObject } from './llm.mjs';
-import { isWeekClosed } from './evaluateClosedWeeks.mjs';
+import { isLate, isWeekClosed } from './contestWindow.mjs';
 import { redactEmails } from './redact.mjs';
 
 test('parseExplanationAndQna extracts the explanation and QnA cleanly', () => {
@@ -39,6 +39,15 @@ test('isWeekClosed respects admin extensionMinutes', () => {
     assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T10:00:00Z', extensionMinutes: 15 }, now), true);
     assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T10:00:00Z', extensionMinutes: -30 }, now), true);
     assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T10:00:00Z', extensionMinutes: 'bad' }, now), true);
+});
+
+test('isLate counts the extension and allows a minute for clocks', () => {
+    const week = { startDate: '2026-12-23T10:00:00Z' };
+    const sentAt = time => ({ submittedAt: `2026-12-23T${time}Z` });
+    assert.equal(isLate(sentAt('12:00:30'), week), false);
+    assert.equal(isLate(sentAt('12:02:00'), week), true);
+    assert.equal(isLate(sentAt('12:14:00'), { ...week, extensionMinutes: 15 }), false);
+    assert.equal(isLate(sentAt('12:17:00'), { ...week, extensionMinutes: 15 }), true);
 });
 
 test('computeSubmissionTiming ranks faster submitter with lower offset for the speed tie-breaker', () => {

@@ -15,7 +15,7 @@ const DEFAULT_DELAY_MS = 3500;
 export async function gradeWeek(db, weekSnap, { scheme, force = false, dryRun = false, evaluate = evaluateSubmissionWithAI, delayMs = readDelay() }) {
     const week = weekSnap.data();
     scheme.assertCovers(week);
-    const submissions = await loadSubmissions(db, String(week.id));
+    const submissions = await loadSubmissions(db, week);
     const pending = submissions.filter(({ evaluation }) => force || !evaluation);
     console.log(`Week ${week.id}: ${submissions.length} submissions, ${pending.length} to grade.`);
 

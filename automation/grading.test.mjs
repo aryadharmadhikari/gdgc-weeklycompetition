@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { run } from './evaluateClosedWeeks.mjs';
+import { SubmissionError } from './prompt.mjs';
 import { createFakeDb, questions, scheme, submissionBy } from './testHelpers.mjs';
 
 const now = new Date('2026-02-01T00:00:00Z');
@@ -58,6 +59,21 @@ test('an interrupted run continues where it stopped', async () => {
     await grade(db, { weekId: '1', evaluate: limited });
     assert.equal(calls, 3);
     assert.equal(db.store.get('weeks/week1').evaluationStatus, 'graded');
+});
+
+test('a submission the AI cannot grade is skipped and can be marked by hand', async () => {
+    const db = createDb();
+    const failsForA = async (_week, { student_email }) => {
+        if (student_email === 'a@x.edu') throw new SubmissionError('bad reply');
+        return evaluate();
+    };
+    await assert.rejects(grade(db, { weekId: '1', evaluate: failsForA }), /did not finish/);
+    assert.equal(db.store.get('evaluations/week_1_b@y.edu').scores.q1, 4);
+    await assert.rejects(publish(db), /1 ungraded/);
+
+    db.store.get('evaluations/week_1_a@x.edu').scores = { q1: 5, q2: 6 };
+    await publish(db);
+    assert.equal(db.store.get('leaderboard/week_1').users[0].total_score, 11);
 });
 
 test('publishing uses corrected marks and exposes only totals', async () => {

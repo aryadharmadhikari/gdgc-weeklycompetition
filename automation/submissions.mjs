@@ -26,9 +26,11 @@ export async function loadSubmissions(db, week) {
         }));
 }
 
-/** An evaluation of an older version of the answers does not count. */
+/** An evaluation with blank marks, or of an older version of the answers, does not count. */
 function currentEvaluation(snapshot, submission) {
     if (!snapshot.exists) return null;
     const evaluation = snapshot.data();
-    return evaluation.submittedAtMs === toMillisSafe(submission.submittedAt) ? evaluation : null;
+    const isGraded = Object.values(evaluation.scores ?? {}).every(score => score !== null);
+    const isCurrent = evaluation.submittedAtMs === toMillisSafe(submission.submittedAt);
+    return isGraded && isCurrent ? evaluation : null;
 }

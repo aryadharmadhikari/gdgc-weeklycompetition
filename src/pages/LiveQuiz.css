@@ -489,6 +489,11 @@
     box-shadow: 0 2px 5px rgba(219, 68, 55, 0.1);
 }
 /* --- Submission result and answer review --- */
+.submit-error-message {
+    max-width: 600px;
+    margin: 1rem auto 0;
+}
+
 .quiz-success-message {
     max-width: 600px;
     margin: 1rem auto 0;

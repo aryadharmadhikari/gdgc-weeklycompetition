@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import './LiveQuiz.css';
 import { useAuth } from '../contexts/useAuth';
@@ -130,6 +130,8 @@ const LiveQuiz = () => {
     const [loading, setLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState('');
+    const [submitError, setSubmitError] = useState('');
+    const submitErrorRef = useRef(null);
     const [successMessage, setSuccessMessage] = useState('');
 
     const [allQuestions, setAllQuestions] = useState({});
@@ -224,6 +226,7 @@ const LiveQuiz = () => {
         const loadPreviousSubmission = async () => {
             setOpenQuestionId(null);
             setError('');
+            setSubmitError('');
             setSuccessMessage('');
             setAlreadySubmitted(false);
             setSubmissionCheckFailed(false);
@@ -254,6 +257,11 @@ const LiveQuiz = () => {
         return () => { isStale = true; };
     }, [selectedWeek, hasCurrentWeek, userEmail]);
 
+    // An error can also open a question, which pushes the button and its message off screen.
+    useEffect(() => {
+        if (submitError) submitErrorRef.current?.scrollIntoView({ block: 'center' });
+    }, [submitError]);
+
     const handleSolutionChange = (questionId, newSolution) => {
         setSolutions(prev => ({ ...prev, [questionId]: newSolution }));
     };
@@ -280,7 +288,7 @@ const LiveQuiz = () => {
 
         // 1. Strict Expiration Check
         if (isExpired) {
-            setError('⛔ Competition Closed. You cannot submit anymore.');
+            setSubmitError('⛔ Competition Closed. You cannot submit anymore.');
             return;
         }
 
@@ -288,7 +296,7 @@ const LiveQuiz = () => {
         const masterSolution = solutions[masterQuestion?.id]?.code || '';
 
         if (!masterQuestion || masterSolution.trim() === '') {
-            setError('Error: The mandatory question for this week must be answered.');
+            setSubmitError('Error: The mandatory question for this week must be answered.');
             setOpenQuestionId(masterQuestion?.id);
             return;
         }
@@ -296,7 +304,7 @@ const LiveQuiz = () => {
         // 2. Validate the explanation on the final question
         const finalQuestion = currentQuestions[currentQuestions.length - 1];
         if (!explanations[finalQuestion.id]?.trim()) {
-            setError(`Error: Please provide an explanation for Question ${currentQuestions.length} (${finalQuestion.title}).`);
+            setSubmitError(`Error: Please provide an explanation for Question ${currentQuestions.length} (${finalQuestion.title}).`);
             setOpenQuestionId(finalQuestion.id);
             return;
         }
@@ -314,7 +322,7 @@ const LiveQuiz = () => {
         }
 
         setIsSubmitting(true);
-        setError('');
+        setSubmitError('');
         setSuccessMessage('');
 
         try {
@@ -351,7 +359,7 @@ const LiveQuiz = () => {
 
         } catch (err) {
             console.error(err);
-            setError(err instanceof WeekClosedError ? err.message : "Failed to submit. Please check connection.");
+            setSubmitError(err instanceof WeekClosedError ? err.message : "Failed to submit. Please check connection.");
         } finally {
             setIsSubmitting(false);
         }
@@ -480,6 +488,9 @@ const LiveQuiz = () => {
                                 }
                             </button>
 
+                            {submitError && (
+                                <p ref={submitErrorRef} role="alert" className="quiz-error-message submit-error-message">{submitError}</p>
+                            )}
                             {successMessage && <p role="status" className="quiz-success-message">{successMessage}</p>}
 
                             {alreadySubmitted && !isExpired && (

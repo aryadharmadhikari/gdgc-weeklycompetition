@@ -70,3 +70,30 @@ Start the development server:
 ```bash
 npm run dev
 ```
+
+---
+
+## 📝 Grading a Contest
+
+Grading and publishing are separate steps, so the marks can be reviewed first. Both run from **Actions → Grade & Publish Contest → Run workflow**.
+
+1. **Grade** (after the contest closes): the AI marks each submission. Marks and remarks are saved in the private `evaluations` collection in Firestore. If the run stops at the AI's daily limit, run it again to continue.
+2. **Review:** correct any marks in the Firebase console, under `evaluations` → `scores`. Do not grade again with **force** after this, because it overwrites the corrections.
+3. **Publish** (with the week number): puts the totals on the leaderboard. It refuses to run while any submission is ungraded.
+
+### Settings
+Add these in **Settings → Secrets and variables → Actions**:
+
+| Secret | Purpose |
+| --- | --- |
+| `GRADING_SCHEME_JSON` | Marks and grading rules. They are confidential, so never commit them. |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Firestore access |
+| `GROQ_API_KEY` | AI grading |
+
+`GRADING_SCHEME_JSON` has this shape, on one line. The numbers here are only examples:
+
+```json
+{"questions": [{"code": 10}, {"code": 10, "explanation": 10}], "deductions": {"minor": 1, "major": 2}, "rules": "What counts as a minor or major mistake, and how to score an explanation."}
+```
+
+It needs one entry in `questions` for each question in the contest.

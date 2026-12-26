@@ -7,11 +7,6 @@ import Footer from '../components/layout/Footer';
 import { gdgTheme } from '../theme/gdgctheme';
 import GoogleBrandLines from '../components/common/GoogleBrandLines';
 
-// Counts q1_score, q2_score, ... that earned marks.
-const countSolved = (scores) => Object.entries(scores)
-    .filter(([key, value]) => /^q\d+_score$/.test(key) && Number(value) > 0)
-    .length;
-
 const Leaderboard = () => {
     const [data, setData] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -86,7 +81,7 @@ const Leaderboard = () => {
                         const total = Number(submission.total_score) || 0;
 
                         aggregator[participantId].totalPoints += total;
-                        aggregator[participantId].questionsCompleted += countSolved(submission);
+                        aggregator[participantId].questionsCompleted += Number(submission.solved_count) || 0;
 
                         // Push the valid week number for streak calculation (disqualified submissions do not earn streak credit)
                         if (!submission.disqualified) {

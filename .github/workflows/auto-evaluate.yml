@@ -1,24 +1,25 @@
-name: Auto-Evaluate Closed Weeks & Update Leaderboard
+name: Grade & Publish Contest
 
+# There is no schedule on purpose: marks go out only when someone chooses to publish them.
 on:
-  schedule:
-    # Runs automatically every 6 hours to detect newly closed weeks (2 hours after startDate)
-    - cron: '0 */6 * * *'
   workflow_dispatch:
     inputs:
+      action:
+        description: 'grade: mark answers privately. publish: put reviewed totals on the leaderboard.'
+        type: choice
+        options: [grade, publish]
+        default: grade
       week_id:
-        description: 'Optional: Specific week number to evaluate (leave blank for all newly closed weeks)'
+        description: 'Week number (required to publish; blank grades every closed week)'
         required: false
         default: ''
       force:
-        description: 'Force re-evaluation even if already published or not yet closed'
+        description: 'Grade again from scratch. This overwrites corrections made by reviewers.'
         type: boolean
-        required: false
         default: false
       dry_run:
-        description: 'Dry run only (grade & print results without writing to Firestore)'
+        description: 'Try it without saving anything'
         type: boolean
-        required: false
         default: false
 
 permissions:
@@ -31,7 +32,7 @@ concurrency:
 jobs:
   evaluate:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
 
     steps:
       - name: Checkout repository
@@ -46,28 +47,25 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run automated AI evaluation
+      - name: Grade or publish
         env:
           # Week start dates are stored as local time without an offset. Runners default to UTC.
           TZ: Asia/Kolkata
+          GRADING_SCHEME_JSON: ${{ secrets.GRADING_SCHEME_JSON }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'auto' }}
-          GROQ_MODEL: ${{ vars.GROQ_MODEL || '' }}
-          GROQ_FALLBACK_MODELS: ${{ vars.GROQ_FALLBACK_MODELS || '' }}
-          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'openrouter/free' }}
-          OPENROUTER_FALLBACK_MODELS: ${{ vars.OPENROUTER_FALLBACK_MODELS || 'openrouter/free' }}
-          AI_DELAY_MS: ${{ vars.AI_DELAY_MS || '3500' }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+          AI_DELAY_MS: ${{ vars.AI_DELAY_MS }}
+          ACTION: ${{ inputs.action }}
+          WEEK_ID: ${{ inputs.week_id }}
+          FORCE: ${{ inputs.force }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          ARGS=""
-          if [ -n "${{ github.event.inputs.week_id }}" ]; then
-            ARGS="$ARGS --week ${{ github.event.inputs.week_id }}"
-          fi
-          if [ "${{ github.event.inputs.force }}" = "true" ]; then
-            ARGS="$ARGS --force"
-          fi
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            ARGS="$ARGS --dry-run"
-          fi
-          node automation/evaluateClosedWeeks.mjs $ARGS
+          ARGS=(--action "$ACTION")
+          if [ -n "$WEEK_ID" ]; then ARGS+=(--week "$WEEK_ID"); fi
+          if [ "$FORCE" = "true" ]; then ARGS+=(--force); fi
+          if [ "$DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
+          node automation/evaluateClosedWeeks.mjs "${ARGS[@]}"

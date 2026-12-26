@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "evaluate:closed-weeks": "node automation/evaluateClosedWeeks.mjs",
-    "test:automation": "node --test automation/automation.test.mjs"
+    "test:automation": "node --test automation/*.test.mjs"
   },
   "dependencies": {
     "firebase": "^12.6.0",

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './AdminPanel.css';
-import { addQuizWeek, deleteQuizWeek, getNextWeekNumber, getAllQuizWeeksForAdmin } from '../services/quizService';
+import { addQuizWeek, deleteQuizWeek, getNextWeekNumber, getAllQuizWeeksForAdmin, getWeekDeadline, getExtensionMinutes } from '../services/quizService';
 import { useAuth } from '../contexts/useAuth';
 
 const DEFAULT_QUESTION_COUNT = 4;
@@ -85,6 +85,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
 
     const [questions, setQuestions] = useState([]);
     const [startDate, setStartDate] = useState('');
+    const [extensionMinutes, setExtensionMinutes] = useState(0);
 
     // --- INITIALIZATION ---
     useEffect(() => {
@@ -136,6 +137,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
         const now = new Date();
         now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
         setStartDate(now.toISOString().slice(0, 16));
+        setExtensionMinutes(0);
 
         setViewMode('editor');
     };
@@ -150,6 +152,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
         } else {
             setStartDate('');
         }
+        setExtensionMinutes(getExtensionMinutes(weekData));
 
         // Parse database questions back to state
         const parsedQuestions = (weekData.questions || []).map((q, idx) => {
@@ -269,7 +272,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                 explanation: q.explanation || ''
             }));
 
-            await addQuizWeek(editingWeekNum, `Week ${editingWeekNum}`, formattedQuestions, isLive, startDate);
+            await addQuizWeek(editingWeekNum, `Week ${editingWeekNum}`, formattedQuestions, isLive, startDate, extensionMinutes);
 
             alert(isLive ? `Week ${editingWeekNum} is now LIVE!` : `Week ${editingWeekNum} saved to Drafts.`);
 
@@ -308,6 +311,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                         <div className="wc-title">{week.title || `Week ${week.id}`}</div>
                         <div className="wc-subtitle">
                             {week.questions?.length || 0} Questions
+                            {getExtensionMinutes(week) > 0 && ` • +${getExtensionMinutes(week)}m ext`}
                             {week.evaluationStatus === 'completed' && ' • Auto-Evaluated'}
                             {week.evaluationStatus === 'in_progress' && ' • Evaluating...'}
                         </div>
@@ -365,6 +369,56 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                         onChange={(e) => setStartDate(e.target.value)}
                         style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ccc', width: '100%' }}
                     />
+
+                    <div style={{ marginTop: '12px' }}>
+                        <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px', fontSize: '0.9rem' }}>
+                            Time Extension (Extra Minutes)
+                        </label>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <input
+                                type="number"
+                                min="0"
+                                step="5"
+                                value={extensionMinutes}
+                                onChange={(e) => {
+                                    const val = parseInt(e.target.value, 10);
+                                    setExtensionMinutes(Number.isFinite(val) && val > 0 ? val : 0);
+                                }}
+                                style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ccc', width: '110px' }}
+                            />
+                            {[15, 30, 60].map((mins) => (
+                                <button
+                                    key={mins}
+                                    type="button"
+                                    className="btn"
+                                    style={{ border: '1px solid #ccc', background: '#fff', padding: '6px 10px', fontSize: '0.85rem' }}
+                                    onClick={() => setExtensionMinutes(prev => prev + mins)}
+                                >
+                                    +{mins} min
+                                </button>
+                            ))}
+                            {extensionMinutes > 0 && (
+                                <button
+                                    type="button"
+                                    className="btn"
+                                    style={{ border: '1px solid #ccc', background: '#fff', padding: '6px 10px', fontSize: '0.85rem', color: '#c5221f' }}
+                                    onClick={() => setExtensionMinutes(0)}
+                                >
+                                    Reset
+                                </button>
+                            )}
+                        </div>
+                        {(() => {
+                            const effectiveDeadline = getWeekDeadline({ startDate, extensionMinutes });
+                            if (!effectiveDeadline) return null;
+                            return (
+                                <div style={{ marginTop: '8px', fontSize: '0.85rem', color: '#3c4043' }}>
+                                    Closes at: <strong>{effectiveDeadline.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</strong>
+                                    {extensionMinutes > 0 && ` (2h default + ${extensionMinutes}m extension)`}
+                                </div>
+                            );
+                        })()}
+                    </div>
                 </div>
 
                 {questions.map((q, index) => (

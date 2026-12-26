@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/useAuth';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 
-import { getQuizWeeks, submitQuizWeek, getUserSubmission, getWeekDeadline, isWeekExpired, WeekClosedError } from '../services/quizService';
+import { getQuizWeeks, subscribeToQuizWeeks, submitQuizWeek, getUserSubmission, getWeekDeadline, isWeekExpired, WeekClosedError } from '../services/quizService';
 
 const AdminPanel = lazy(() => import('../Admin/AdminPanel'));
 
@@ -164,39 +164,53 @@ const LiveQuiz = () => {
         }
     }, [user, loading, navigate]);
 
-    // 2. DATA FETCHING
+    // 2. DATA FETCHING & REAL-TIME SYNC
+    const applyWeeksData = useCallback((data) => {
+        setAllQuestions(data);
+
+        const weekKeys = Object.keys(data);
+        if (weekKeys.length > 0) {
+            const sortedWeeks = weekKeys.sort((a, b) => Number(b) - Number(a));
+            setSelectedWeek(prev => (prev && data[prev] ? prev : sortedWeeks[0]));
+        } else {
+            setSelectedWeek(null);
+        }
+        setLoading(false);
+    }, []);
+
     const fetchWeeks = useCallback(async () => {
         try {
             const data = await getQuizWeeks();
-            setAllQuestions(data);
-
-            const weekKeys = Object.keys(data);
-            if (weekKeys.length > 0) {
-                const sortedWeeks = weekKeys.sort((a, b) => Number(b) - Number(a));
-                setSelectedWeek(prev => (prev && data[prev] ? prev : sortedWeeks[0]));
-            } else {
-                setSelectedWeek(null);
-            }
+            applyWeeksData(data);
         } catch (err) {
             console.error("Failed to load quiz data", err);
             setError("Failed to load questions. Please refresh.");
-        } finally {
             setLoading(false);
         }
-    }, []);
+    }, [applyWeeksData]);
 
     useEffect(() => {
-        if (userEmail) {
-            fetchWeeks();
-        } else {
+        if (!userEmail) {
             setLoading(false);
+            return;
         }
-    }, [userEmail, fetchWeeks]);
+
+        const unsubscribe = subscribeToQuizWeeks(
+            applyWeeksData,
+            () => {
+                setError("Failed to load questions. Please refresh.");
+                setLoading(false);
+            }
+        );
+
+        return () => unsubscribe();
+    }, [userEmail, applyWeeksData]);
 
     const currentWeekData = allQuestions[selectedWeek];
+    const hasCurrentWeek = Boolean(currentWeekData);
     const currentQuestions = currentWeekData?.questions || [];
 
-    // Auto-hide the contest once its 2-hour window ends even if the tab stays open
+    // Auto-hide the contest once its window (including any extension) ends even if the tab stays open
     useEffect(() => {
         const deadline = getWeekDeadline(currentWeekData);
         if (!deadline) return;
@@ -216,7 +230,7 @@ const LiveQuiz = () => {
 
     // 3. LOAD THIS STUDENT'S PREVIOUS ANSWERS
     useEffect(() => {
-        if (!currentWeekData || !userEmail) return;
+        if (!hasCurrentWeek || !userEmail) return;
 
         // Ignore a slow response if the student has moved to another week.
         let isStale = false;
@@ -251,7 +265,7 @@ const LiveQuiz = () => {
 
         loadPreviousSubmission();
         return () => { isStale = true; };
-    }, [selectedWeek, currentWeekData, userEmail]);
+    }, [selectedWeek, hasCurrentWeek, userEmail]);
 
     const handleSolutionChange = (questionId, newSolution) => {
         setSolutions(prev => ({ ...prev, [questionId]: newSolution }));

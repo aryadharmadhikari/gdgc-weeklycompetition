@@ -6,6 +6,7 @@ import {
     getDoc,
     getDocs,
     deleteDoc,
+    onSnapshot,
     query,
     where,
     limit,
@@ -26,12 +27,18 @@ const SUBMISSION_WINDOW_MS = SUBMISSION_WINDOW_HOURS * 60 * 60 * 1000;
 
 export class WeekClosedError extends Error {}
 
-/** Submission deadline as a Date (startDate + 2 hours), or null if the week has no valid start date. */
+export const getExtensionMinutes = (weekData) => {
+    const minutes = Number(weekData?.extensionMinutes);
+    return Number.isFinite(minutes) && minutes > 0 ? Math.floor(minutes) : 0;
+};
+
+/** Submission deadline as a Date (startDate + 2 hours + any admin extension), or null if the week has no valid start date. */
 export const getWeekDeadline = (weekData) => {
     if (!weekData?.startDate) return null;
     const start = new Date(weekData.startDate);
     if (Number.isNaN(start.getTime())) return null;
-    return new Date(start.getTime() + SUBMISSION_WINDOW_MS);
+    const extraMs = getExtensionMinutes(weekData) * 60 * 1000;
+    return new Date(start.getTime() + SUBMISSION_WINDOW_MS + extraMs);
 };
 
 export const isWeekExpired = (weekData) => {
@@ -77,6 +84,32 @@ export const getQuizWeeks = async () => {
         console.error("Error fetching quiz weeks:", error);
         throw error;
     }
+};
+
+/**
+ * 🔴 Subscribe to Live Quiz Weeks in real time (reflects admin extensions immediately on open tabs)
+ */
+export const subscribeToQuizWeeks = (onUpdate, onError) => {
+    const weeksRef = collection(db, WEEKS_COLLECTION);
+    const q = query(weeksRef, where("isVisible", "==", true));
+
+    return onSnapshot(
+        q,
+        (snapshot) => {
+            const weeksData = {};
+            snapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                if (isWeekLive(data)) {
+                    weeksData[data.id] = data;
+                }
+            });
+            onUpdate(weeksData);
+        },
+        (error) => {
+            console.error("Error subscribing to quiz weeks:", error);
+            if (onError) onError(error);
+        }
+    );
 };
 
 /**
@@ -196,16 +229,18 @@ const hasWeekHistory = async (weekNumber) => {
     return scores.exists() || !firstSubmission.empty;
 };
 
-export const addQuizWeek = async (weekId, weekTitle, questions, isVisible, startDate) => {
+export const addQuizWeek = async (weekId, weekTitle, questions, isVisible, startDate, extensionMinutes = 0) => {
     try {
         const weekDocId = `week${weekId}`;
         const weekRef = doc(db, WEEKS_COLLECTION, weekDocId);
+        const sanitizedExtension = getExtensionMinutes({ extensionMinutes });
 
         await setDoc(weekRef, {
             id: weekId.toString(),
             title: weekTitle,
             isVisible: isVisible,
             startDate: startDate || null,
+            extensionMinutes: sanitizedExtension,
             questions: questions,
             lastUpdated: serverTimestamp()
         }, { merge: true });

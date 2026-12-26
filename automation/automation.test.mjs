@@ -175,6 +175,14 @@ test('isWeekClosed returns true only after startDate + 2 hours for visible weeks
     assert.equal(isWeekClosed({ isVisible: false, startDate: '2026-12-23T09:00:00Z' }, now), false);
 });
 
+test('isWeekClosed respects admin extensionMinutes', () => {
+    const now = new Date('2026-12-23T12:20:00Z');
+    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T10:00:00Z', extensionMinutes: 30 }, now), false);
+    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T10:00:00Z', extensionMinutes: 15 }, now), true);
+    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T10:00:00Z', extensionMinutes: -30 }, now), true);
+    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T10:00:00Z', extensionMinutes: 'bad' }, now), true);
+});
+
 test('computeSubmissionTiming ranks faster submitter with lower offset for the speed tie-breaker', () => {
     const weekStart = '2026-12-20T00:00:00Z';
     const fast = computeSubmissionTiming(

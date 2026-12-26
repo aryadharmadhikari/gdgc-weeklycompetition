@@ -33,7 +33,6 @@ const Rulebook = () => {
                         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
                         display: flex;
                         justify-content: center;
-                        min-height: 100vh;
                         box-sizing: border-box;
                     }
                     .rb-container {
@@ -85,53 +84,6 @@ const Rulebook = () => {
                         flex-direction: column;
                     }
                     
-                    /* --- SCORING BLUEPRINT --- */
-                    .rb-scoring-card {
-                        grid-column: 1 / -1;
-                        position: relative;
-                        padding: 32px;
-                        border-radius: 16px;
-                        background-color: ${colors.white};
-                        border: 2px solid ${colors.lightGray};
-                        overflow: hidden;
-                    }
-
-                    .rb-score-grid {
-                        display: flex;
-                        gap: 20px;
-                        position: relative;
-                        z-index: 2;
-                        width: 100%;
-                    }
-
-                    .rb-score-box {
-                        flex: 1;
-                        display: flex;
-                        flex-direction: column;
-                        align-items: center;
-                        justify-content: center;
-                        padding: 20px;
-                        background-color: #fff;
-                        border: 1px solid ${colors.lightGray};
-                        border-radius: 12px;
-                        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
-                        min-width: 0; 
-                    }
-
-                    /* --- WATERMARK ENGINE --- */
-                    .rb-watermark {
-                        position: absolute;
-                        top: -15px;
-                        right: -10px;
-                        font-size: 8rem;
-                        font-weight: 900;
-                        color: #f8f9fa; 
-                        z-index: 0;
-                        pointer-events: none;
-                        line-height: 1;
-                        font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-                    }
-
                     .rb-content-layer {
                         position: relative;
                         z-index: 1;
@@ -202,25 +154,8 @@ const Rulebook = () => {
                             gap: 20px; 
                         }
                         
-                        .rb-card, .rb-scoring-card {
+                        .rb-card {
                             padding: 24px 20px;
-                        }
-
-                        .rb-score-grid {
-                            flex-direction: column;
-                            width: 100%;
-                        }
-                        .rb-score-box {
-                            width: 100%;
-                            flex: none; 
-                            box-sizing: border-box;
-                        }
-                        
-                        .rb-watermark {
-                            font-size: 6rem;
-                            top: -10px;
-                            right: -5px;
-                            opacity: 0.6; 
                         }
 
                         .rb-footer-note {
@@ -252,8 +187,6 @@ const Rulebook = () => {
                     
                     {/* --- CARD 1: THE TIMELINE --- */}
                     <div className="rb-card">
-                        <div className="rb-watermark">02</div>
-
                         <div className="rb-content-layer">
                             {/* NEW: Sequence Tag */}
                             <span style={{...styles.sequenceTag, color: colors.blue}}>Step 01</span>
@@ -273,28 +206,26 @@ const Rulebook = () => {
                                 <div style={styles.timelinePointLeft}>
                                     <div style={styles.dotGreen}></div>
                                     <div style={styles.pointContent}>
-                                        <strong style={styles.dayText}>START TIME</strong>
+                                        <strong style={styles.dayText}>SUNDAY, 3:00 PM</strong>
                                         <span style={styles.actionText}>Questions Live</span>
                                     </div>
                                 </div>
                                 <div style={styles.timelinePointRight}>
                                     <div style={styles.dotRed}></div>
                                     <div style={{...styles.pointContent, alignItems: 'flex-end'}}>
-                                        <strong style={styles.dayText}>+2 HOURS</strong>
+                                        <strong style={styles.dayText}>5:00 PM</strong>
                                         <span style={styles.actionText}>Submission Close</span>
                                     </div>
                                 </div>
                             </div>
                             <p style={styles.noteText}>
-                                The contest is open strictly for 2 hours from the scheduled start time.
+                                Submit before the contest closes. Late submissions will not be accepted.
                             </p>
                         </div>
                     </div>
 
                     {/* --- CARD 2: STRUCTURED STRATEGY --- */}
                     <div className="rb-card">
-                        <div className="rb-watermark">04</div>
-
                         <div className="rb-content-layer">
                             {/* NEW: Sequence Tag */}
                             <span style={{...styles.sequenceTag, color: colors.green}}>Step 02</span>
@@ -304,7 +235,7 @@ const Rulebook = () => {
                                 The Questions
                             </h3>
                             <p style={styles.bodyText}>
-                                Each week has <strong>four questions</strong>.
+                                Each contest has <strong>four questions</strong>, based on the bootcamp topics covered up to Saturday.
                             </p>
 
                             <ul className="rb-list">
@@ -317,57 +248,28 @@ const Rulebook = () => {
                                 <li className="rb-list-item">
                                     <FaCheckCircle className="rb-list-icon" />
                                     <span>
-                                        <strong>Equal marks:</strong> Every question counts the same.
+                                        <strong>Question 4:</strong> Required to submit, with a short explanation of your logic.
                                     </span>
                                 </li>
                                 <li className="rb-list-item">
                                     <FaCheckCircle className="rb-list-icon" />
                                     <span>
-                                        <strong>Question 4:</strong> Required to submit, with a short explanation of your logic.
+                                        <strong>Results:</strong> The DSA team reviews submissions and announces results later.
                                     </span>
                                 </li>
                             </ul>
                         </div>
                     </div>
 
-                    {/* --- CARD 3: SCORING BLUEPRINT --- */}
-                    <div className="rb-scoring-card">
-                        <div className="rb-watermark">20</div>
-                        
-                        <div className="rb-content-layer">
-                            {/* NEW: Sequence Tag */}
-                            <span style={{...styles.sequenceTag, color: colors.yellow}}>Step 03</span>
-
-                            <h3 style={styles.cardTitle}>
-                                Scoring Blueprint
-                            </h3>
-                            <p style={{...styles.bodyText, marginBottom: '24px'}}>
-                                Total: <strong>20 Marks</strong> per week, 5 for each question.
-                            </p>
-
-                            <div className="rb-score-grid">
-                                {[1, 2, 3, 4].map((number) => (
-                                    <div key={number} className="rb-score-box">
-                                        <span style={styles.scoreCircle}>5</span>
-                                        <span style={styles.scoreLabel}>Question {number}</span>
-                                    </div>
-                                ))}
-                            </div>
-                            <p style={{...styles.noteText, marginBottom: 0}}>
-                                For Question 4, 3 marks are for the code and 2 are for the explanation.
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* --- CARD 4: PLAGIARISM (No Step, Alert Only) --- */}
+                    {/* --- CARD 3: PLAGIARISM (No Step, Alert Only) --- */}
                     <div style={styles.alertCard}>
                         <div style={styles.alertHeader}>
                             <FaExclamationTriangle style={styles.alertIcon} />
                             <span style={styles.alertTitle}>Zero Tolerance Policy</span>
                         </div>
                         <p style={styles.alertText}>
-                            <strong>Plagiarism will lead to mark deduction.</strong><br/>
-                            Repeated offenses result in immediate disqualification.
+                            <strong>The DSA team checks submissions for plagiarism.</strong><br/>
+                            It can lead to mark deduction or disqualification.
                         </p>
                     </div>
 
@@ -531,26 +433,6 @@ const styles = {
         color: colors.gray,
         fontStyle: 'italic',
         marginTop: '10px'
-    },
-
-    // SCORING INTERNALS
-    scoreCircle: {
-        width: '40px',
-        height: '40px',
-        borderRadius: '50%',
-        backgroundColor: colors.lightGray,
-        color: colors.dark,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: '1.2rem',
-        fontWeight: '700',
-        marginBottom: '10px'
-    },
-    scoreLabel: {
-        fontSize: '0.9rem',
-        color: colors.gray,
-        fontWeight: '600'
     },
 
     // ALERTS & FOOTER

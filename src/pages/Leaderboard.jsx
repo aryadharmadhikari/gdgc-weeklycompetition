@@ -1,16 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase/config.jsx";
+import { getSolutionWeeks } from '../services/quizService';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 import { gdgTheme } from '../theme/gdgctheme';
 import GoogleBrandLines from '../components/common/GoogleBrandLines';
 
+/** The latest contest, if it has closed but its scores are not published. */
+const findPendingWeek = async (scoredWeeks) => {
+    try {
+        const closedWeeks = Object.keys(await getSolutionWeeks()).map(Number);
+        const latest = Math.max(0, ...closedWeeks);
+        return latest && !scoredWeeks.has(latest) ? latest : null;
+    } catch {
+        return null; // The scores are still worth showing without this message.
+    }
+};
+
 const Leaderboard = () => {
     const [data, setData] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [pendingWeek, setPendingWeek] = useState(null);
 
     // --- LOGIC START (UPDATED FOR ROBUSTNESS) ---
     useEffect(() => {
@@ -133,6 +145,7 @@ const Leaderboard = () => {
                     rank: index + 1
                 }));
 
+                setPendingWeek(await findPendingWeek(scoredWeekSet));
                 setData(ranked);
             } catch (err) {
                 console.error("Aggregation Error:", err);
@@ -215,6 +228,20 @@ const Leaderboard = () => {
                     .leaderboard-row-container:hover { background-color: #F1F3F4; transition: 0.2s; }
                     .table-scroll-wrapper { overflow-x: auto; width: 100%; padding-bottom: 4px; }
                     .table-min-width { min-width: 640px; }
+                    .results-notice {
+                        margin: 0 0 16px;
+                        padding: 12px 16px;
+                        background-color: #ffffff;
+                        border: 1px solid #dadce0;
+                        border-left: 4px solid #4285f4;
+                        border-radius: 8px;
+                        color: #5f6368;
+                        line-height: 1.5;
+                    }
+                    .results-notice strong { color: #202124; font-weight: 500; }
+                    .results-empty { padding: 72px 24px; text-align: center; color: #5f6368; }
+                    .results-empty h2 { margin: 0 0 8px; color: #202124; font-size: 1.375rem; font-weight: 500; }
+                    .results-empty p { margin: 0; line-height: 1.5; }
                     @media (max-width: 700px) {
                         .table-min-width { min-width: 0; }
                         .leaderboard-grid { grid-template-columns: 44px minmax(0, 1fr) 48px 56px 64px; }
@@ -333,6 +360,12 @@ const Leaderboard = () => {
 
             <div style={{ width: '100%', padding: `${gdgTheme.spacing.xl} 0`, flex: 1 }}>
                 <div style={{ maxWidth: CONTAINER_MAX_WIDTH, margin: '0 auto', padding: `0 ${gdgTheme.spacing.xl}` }}>
+                    {pendingWeek && data.length > 0 && (
+                        <p role="status" className="results-notice">
+                            <strong>Week {pendingWeek} results will be announced soon.</strong>{' '}
+                            These scores do not include Week {pendingWeek} yet.
+                        </p>
+                    )}
                     <div style={{
                         backgroundColor: '#ffffff',
                         borderRadius: gdgTheme.borderRadius.large,
@@ -341,13 +374,15 @@ const Leaderboard = () => {
                     }}>
                         <div className="table-scroll-wrapper">
                             <div className="table-min-width">
-                                <div className="leaderboard-grid" style={{ backgroundColor: '#f8f9fa' }}>
-                                    <div className="grid-header">Rank</div>
-                                    <div className="grid-header name-col">Participant</div>
-                                    <div className="grid-header">Solved</div>
-                                    <div className="grid-header">Score</div>
-                                    <div className="grid-header">Streak</div>
-                                </div>
+                                {(loading || data.length > 0) && (
+                                    <div className="leaderboard-grid" style={{ backgroundColor: '#f8f9fa' }}>
+                                        <div className="grid-header">Rank</div>
+                                        <div className="grid-header name-col">Participant</div>
+                                        <div className="grid-header">Solved</div>
+                                        <div className="grid-header">Score</div>
+                                        <div className="grid-header">Streak</div>
+                                    </div>
+                                )}
                                 {loading ? (
                                     <div style={{ padding: '60px', textAlign: 'center', color: '#5f6368' }}>Calculating Scores...</div>
                                 ) : error ? (
@@ -362,34 +397,13 @@ const Leaderboard = () => {
                                                 />
                                             ))
                                         ) : (
-                                            // --- NEW EMPTY STATE UI ---
-                                            <div style={{
-                                                textAlign: 'center',
-                                                padding: '60px 20px',
-                                                color: '#5f6368'
-                                            }}>
-                                                <div style={{ fontSize: '4rem', marginBottom: '20px' }}>⏳</div>
-                                                <h2 style={{ color: '#202124', marginBottom: '10px' }}>
-                                                    Competition in Progress
-                                                </h2>
-                                                <p style={{ maxWidth: '500px', margin: '0 auto', lineHeight: '1.6' }}>
-                                                    Week 1 submissions are currently open!
-                                                    <br />
-                                                    Scores will update here automatically once the weekly submission window closes.
+                                            <div className="results-empty">
+                                                <h2>{pendingWeek ? `Week ${pendingWeek} results will be announced soon` : 'No results yet'}</h2>
+                                                <p>
+                                                    {pendingWeek
+                                                        ? 'The DSA team is reviewing the submissions.'
+                                                        : 'Scores will appear here after the first contest.'}
                                                 </p>
-                                                <br />
-                                                <Link to="/live-quiz" style={{
-                                                    display: 'inline-block',
-                                                    padding: '12px 24px',
-                                                    backgroundColor: '#1a73e8',
-                                                    color: 'white',
-                                                    borderRadius: '24px',
-                                                    textDecoration: 'none',
-                                                    fontWeight: 'bold',
-                                                    boxShadow: '0 2px 5px rgba(0,0,0,0.2)'
-                                                }}>
-                                                    Go to Submission Page
-                                                </Link>
                                             </div>
                                         )}
                                     </div>

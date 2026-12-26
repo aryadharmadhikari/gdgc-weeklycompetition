@@ -76,6 +76,21 @@ test('a submission the AI cannot grade is skipped and can be marked by hand', as
     assert.equal(db.store.get('leaderboard/week_1').users[0].total_score, 11);
 });
 
+test('solutions reach the grader but stay private until publishing', async () => {
+    const db = createDb();
+    const solution = { solutionCode: { python: 'SECRET' }, explanation: 'Why' };
+    const named = questions.map((question, index) => ({ ...question, id: `w1q${index + 1}` }));
+    db.store.get('weeks/week1').questions = named;
+    db.store.set('solutions/week1', { questions: { w1q1: solution } });
+    const seen = [];
+    await grade(db, { weekId: '1', evaluate: async week => { seen.push(week.questions); return evaluate(); } });
+
+    assert.deepEqual(seen[0], [{ ...named[0], ...solution }, named[1]]);
+    assert.doesNotMatch(JSON.stringify(db.store.get('weeks/week1')), /SECRET|solutionsReleased/);
+    await publish(db);
+    assert.equal(db.store.get('weeks/week1').solutionsReleased, true);
+});
+
 test('publishing uses corrected marks and exposes only totals', async () => {
     const db = createDb();
     await grade(db);

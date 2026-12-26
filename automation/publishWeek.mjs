@@ -1,5 +1,5 @@
 // automation/publishWeek.mjs
-// Step 2: put the reviewed totals on the public leaderboard.
+// Step 2: put the reviewed totals on the public leaderboard and release the official solutions.
 
 import { getParticipantId } from './participantIds.mjs';
 import { computeSubmissionTiming } from './scoring.mjs';
@@ -23,7 +23,7 @@ export async function publishWeek(db, weekSnap, { scheme, dryRun = false }) {
             publishedAt: new Date().toISOString(),
             users
         });
-        await weekSnap.ref.update({ evaluationStatus: 'completed' });
+        await weekSnap.ref.update({ evaluationStatus: 'completed', solutionsReleased: true });
     }
     console.log(`Week ${week.id}: ${dryRun ? 'would publish' : 'published'} ${users.length} students.`);
 }

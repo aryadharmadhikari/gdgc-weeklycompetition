@@ -5,6 +5,7 @@ import { evaluateSubmissionWithAI } from './llm.mjs';
 import { SubmissionError } from './prompt.mjs';
 import { redactEmails } from './redact.mjs';
 import { toMillisSafe } from './scoring.mjs';
+import { loadWeekWithSolutions } from './solutions.mjs';
 import { loadSubmissions } from './submissions.mjs';
 
 const DEFAULT_DELAY_MS = 3500;
@@ -14,7 +15,7 @@ const DEFAULT_DELAY_MS = 3500;
  * Each one is saved as it is graded, so a run that hits the AI limit can be continued later.
  */
 export async function gradeWeek(db, weekSnap, { scheme, force = false, dryRun = false, evaluate = evaluateSubmissionWithAI, delayMs = readDelay() }) {
-    const week = weekSnap.data();
+    const week = await loadWeekWithSolutions(db, weekSnap);
     scheme.assertCovers(week);
     const submissions = await loadSubmissions(db, week);
     const pending = submissions.filter(({ evaluation }) => force || !evaluation);

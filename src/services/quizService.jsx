@@ -25,6 +25,9 @@ const LEADERBOARD_COLLECTION = "leaderboard";
 const SUBMISSION_WINDOW_HOURS = 2;
 const SUBMISSION_WINDOW_MS = SUBMISSION_WINDOW_HOURS * 60 * 60 * 1000;
 
+// setTimeout fires at once when given a longer delay than this.
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 export class WeekClosedError extends Error {}
 
 export const getExtensionMinutes = (weekData) => {
@@ -88,28 +91,45 @@ export const getQuizWeeks = async () => {
 
 /**
  * 🔴 Subscribe to Live Quiz Weeks in real time (reflects admin extensions immediately on open tabs)
+ * Also updates when a published week reaches its start time.
  */
 export const subscribeToQuizWeeks = (onUpdate, onError) => {
     const weeksRef = collection(db, WEEKS_COLLECTION);
     const q = query(weeksRef, where("isVisible", "==", true));
+    let startTimerId;
 
-    return onSnapshot(
+    const publishLiveWeeks = (weeks) => {
+        onUpdate(Object.fromEntries(weeks.filter(isWeekLive).map((week) => [week.id, week])));
+
+        clearTimeout(startTimerId);
+        const msToNextStart = getMsToNextStart(weeks);
+        if (msToNextStart !== null) {
+            startTimerId = setTimeout(() => publishLiveWeeks(weeks), Math.min(msToNextStart, MAX_TIMER_MS));
+        }
+    };
+
+    const unsubscribe = onSnapshot(
         q,
-        (snapshot) => {
-            const weeksData = {};
-            snapshot.forEach((docSnap) => {
-                const data = docSnap.data();
-                if (isWeekLive(data)) {
-                    weeksData[data.id] = data;
-                }
-            });
-            onUpdate(weeksData);
-        },
+        (snapshot) => publishLiveWeeks(snapshot.docs.map((docSnap) => docSnap.data())),
         (error) => {
             console.error("Error subscribing to quiz weeks:", error);
             if (onError) onError(error);
         }
     );
+
+    return () => {
+        clearTimeout(startTimerId);
+        unsubscribe();
+    };
+};
+
+/** Time until the next published week starts, or null if none is waiting. */
+const getMsToNextStart = (weeks) => {
+    const now = Date.now();
+    const waits = weeks
+        .map((week) => new Date(week.startDate).getTime() - now)
+        .filter((ms) => ms > 0);
+    return waits.length > 0 ? Math.min(...waits) : null;
 };
 
 /**

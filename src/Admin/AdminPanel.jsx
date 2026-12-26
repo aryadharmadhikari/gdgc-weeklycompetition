@@ -381,7 +381,6 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                     <div key={q.id} className={`question-block ${q.isOpen ? 'active' : ''} ${q.isMaster ? 'master' : ''}`}>
                         <div className="qb-header" onClick={() => toggleAccordion(index)}>
                             <span>
-                                {q.isMaster && "⭐ "}
                                 {q.title || `Question ${index + 1}`}
                             </span>
                             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>

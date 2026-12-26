@@ -441,9 +441,11 @@ const LiveQuiz = () => {
                             ))}
                     </nav>
 
-                    <p className="quiz-subtitle">
-                        Select a week to view questions. The final question needs a short explanation of your logic.
-                    </p>
+                    {hasCurrentWeek && (
+                        <p className="quiz-subtitle">
+                            Select a week to view questions. The final question needs a short explanation of your logic.
+                        </p>
+                    )}
 
                     {error && <div className="quiz-error-message">{error}</div>}
 

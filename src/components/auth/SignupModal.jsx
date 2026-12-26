@@ -63,7 +63,7 @@ const SignupModal = () => {
                 backgroundColor: gdgTheme.colors.background.primary,
                 padding: gdgTheme.spacing.xl,
                 borderRadius: gdgTheme.borderRadius.xl,
-                width: '90%', maxWidth: '400px',
+                width: '90%', maxWidth: '464px', boxSizing: 'border-box',
                 textAlign: 'center',
                 boxShadow: gdgTheme.shadows.large,
                 fontFamily: gdgTheme.typography.primary.family

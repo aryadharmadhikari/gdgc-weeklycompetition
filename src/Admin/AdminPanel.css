@@ -55,12 +55,13 @@
 /* --- EDITOR VIEW --- */
 /* Scoped, because the quiz pages also have an .editor-toolbar. */
 .admin-modal-body .editor-toolbar {
+    flex-wrap: wrap; gap: 10px; white-space: nowrap;
     display: flex; justify-content: space-between; align-items: center;
     margin-bottom: 20px; background: white; padding: 15px; border-radius: 8px; border: 1px solid #eee;
 }
 .question-block {
     background: white; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 20px;
-    border-left: 4px solid transparent; overflow: hidden;
+    border-left: 4px solid #ddd; overflow: hidden;
 }
 .question-block.active { border-left-color: #2196f3; }
 .question-block.master { border-left-color: #fbbc04; } /* Gold for Master */
@@ -81,7 +82,7 @@
 /* Buttons */
 .footer-actions {
     padding: 20px 30px; background: white; border-top: 1px solid #eee;
-    display: flex; justify-content: space-between; align-items: center;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
 }
 .btn { padding: 10px 20px; border-radius: 6px; border: none; font-weight: bold; cursor: pointer; }
 .btn-save { background: #e0e0e0; color: #333; }

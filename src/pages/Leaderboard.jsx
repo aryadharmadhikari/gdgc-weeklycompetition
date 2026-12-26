@@ -192,7 +192,7 @@ const Leaderboard = () => {
                     /* General Grid Styles */
                     .leaderboard-grid {
                         display: grid;
-                        grid-template-columns: 80px minmax(200px, 1fr) 1fr 1fr 1fr;
+                        grid-template-columns: 80px minmax(200px, 2fr) 1fr 1fr 1fr;
                         align-items: center;
                         width: 100%;
                     }
@@ -222,9 +222,11 @@ const Leaderboard = () => {
                         white-space: nowrap;
                     }
                     .podium-row .grid-row-item { padding: 22px 16px; font-size: 1.1rem; }
-                    .rank-1 { background-color: #FFF9E6; border-left: 4px solid #FFD700; }
-                    .rank-2 { background-color: #F8F9FA; border-left: 4px solid #C0C0C0; }
-                    .rank-3 { background-color: #FFF0E0; border-left: 4px solid #CD7F32; }
+                    .podium-row .name-col { padding-left: 24px; }
+                    /* A border would push these rows out of line with the others. */
+                    .rank-1 { background-color: #FFF9E6; box-shadow: inset 4px 0 #FFD700; }
+                    .rank-2 { background-color: #F8F9FA; box-shadow: inset 4px 0 #C0C0C0; }
+                    .rank-3 { background-color: #FFF0E0; box-shadow: inset 4px 0 #CD7F32; }
                     .leaderboard-row-container:hover { background-color: #F1F3F4; transition: 0.2s; }
                     .table-scroll-wrapper { overflow-x: auto; width: 100%; padding-bottom: 4px; }
                     .table-min-width { min-width: 640px; }

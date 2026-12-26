@@ -1,9 +1,5 @@
 // automation/scoring.mjs
-// Pure scoring helpers, explanation parsing, and submission timing (speed tie-breaker).
-
-export const MARKS_PER_QUESTION = 5;
-
-const SCORE_KEY = /^q(\d+)_score$/;
+// Explanation parsing and submission timing (speed tie-breaker).
 
 /**
  * Extract the logic explanation and QnA from the composite qna field stored by LiveQuiz.jsx.
@@ -18,27 +14,6 @@ export function parseExplanationAndQna(rawQna = '') {
         };
     }
     return { explanation: '', qna: rawQna.trim() };
-}
-
-/** Number of questions present in a scores object (q1_score, q2_score, ...). */
-function countScoredQuestions(scores) {
-    return Math.max(0, ...Object.keys(scores).map(key => Number(key.match(SCORE_KEY)?.[1]) || 0));
-}
-
-/**
- * Round and bound each question to 0..MARKS_PER_QUESTION, and recompute the total.
- * Questions the model left out score 0.
- */
-export function clampRawScores(raw = {}, questionCount = countScoredQuestions(raw)) {
-    const scores = {};
-    let total = 0;
-    for (let n = 1; n <= questionCount; n++) {
-        const value = Math.round(Number(raw[`q${n}_score`]));
-        const score = Number.isFinite(value) ? Math.min(MARKS_PER_QUESTION, Math.max(0, value)) : 0;
-        scores[`q${n}_score`] = score;
-        total += score;
-    }
-    return { ...scores, total_score: total };
 }
 
 /**

@@ -312,8 +312,9 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                         <div className="wc-subtitle">
                             {week.questions?.length || 0} Questions
                             {getExtensionMinutes(week) > 0 && ` • +${getExtensionMinutes(week)}m ext`}
-                            {week.evaluationStatus === 'completed' && ' • Auto-Evaluated'}
-                            {week.evaluationStatus === 'in_progress' && ' • Evaluating...'}
+                            {week.evaluationStatus === 'completed' && ' • Results published'}
+                            {week.evaluationStatus === 'graded' && ' • Graded, not published'}
+                            {week.evaluationStatus === 'in_progress' && ' • Grading not finished'}
                         </div>
                         {isAdmin && (
                             <div className="week-card-actions">

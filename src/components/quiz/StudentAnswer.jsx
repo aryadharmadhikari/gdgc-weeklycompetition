@@ -2,7 +2,7 @@ import React from 'react';
 
 /** The signed-in student's own answer, read-only. */
 const StudentAnswer = ({ code, lang, explanation }) => (
-    <div className="student-answer">
+    <section className="answer-column">
         <h4 className="question-title">Your Answer</h4>
         {code?.trim() ? (
             <div className="editor-wrapper">
@@ -20,7 +20,7 @@ const StudentAnswer = ({ code, lang, explanation }) => (
                 <p className="question-prompt">{explanation}</p>
             </>
         )}
-    </div>
+    </section>
 );
 
 export default StudentAnswer;

@@ -19,10 +19,13 @@ const LANGUAGES = [
     { id: 'javascript', label: 'JavaScript' }
 ];
 
-const ReadOnlyCodeEditor = ({ solutions }) => {
-    const [viewLang, setViewLang] = useState(
-        () => LANGUAGES.find(l => solutions?.[l.id])?.id || 'c'
-    );
+const ReadOnlyCodeEditor = ({ solutions, preferredLang }) => {
+    const [viewLang, setViewLang] = useState(() => {
+        // The answer form saves C++ as "c++", but solutions use "cpp".
+        const preferredId = preferredLang === 'c++' ? 'cpp' : preferredLang;
+        if (solutions?.[preferredId]) return preferredId;
+        return LANGUAGES.find(l => solutions?.[l.id])?.id || 'c';
+    });
 
     let displayCode = "// Solution not available.";
 
@@ -111,11 +114,14 @@ const ExplanationAccordion = ({ question, answer, isOpen, onClick }) => {
 
                     <TestCaseViewer testCases={question.testCases} />
 
-                    {answer && <StudentAnswer {...answer} />}
-
-                    <h4 className="question-title official-solution-title">Official Solution</h4>
-                    {/* Passes the solutionCode object/string from DB to the editor */}
-                    <ReadOnlyCodeEditor solutions={question.solutionCode} />
+                    <div className={answer ? 'answer-comparison' : undefined}>
+                        {answer && <StudentAnswer {...answer} />}
+                        <section className="answer-column">
+                            <h4 className="question-title">Official Solution</h4>
+                            {/* Passes the solutionCode object/string from DB to the editor */}
+                            <ReadOnlyCodeEditor solutions={question.solutionCode} preferredLang={answer?.lang} />
+                        </section>
+                    </div>
 
                     <ExplanationViewer text={question.explanation} />
                 </div>
@@ -201,7 +207,7 @@ const Explanations = () => {
         <>
             <Header />
             <div className="quiz-page-container">
-                <div className="quiz-content">
+                <div className="quiz-content quiz-content-wide">
                     {showAdminPanel && (
                         <Suspense fallback={null}>
                             <AdminPanel

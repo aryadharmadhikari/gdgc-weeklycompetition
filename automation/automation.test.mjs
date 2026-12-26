@@ -167,11 +167,12 @@ test('evaluateSubmissionWithAI works with GROQ_API_KEY alone', async () => {
     assert.equal(result.total_score, 5);
 });
 
-test('isWeekClosed returns true only after startDate + 7 days for visible weeks', () => {
+test('isWeekClosed returns true only after startDate + 2 hours for visible weeks', () => {
     const now = new Date('2026-12-23T12:00:00Z');
-    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-10T12:00:00Z' }, now), true);
-    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-20T12:00:00Z' }, now), false);
-    assert.equal(isWeekClosed({ isVisible: false, startDate: '2026-12-01T12:00:00Z' }, now), false);
+    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T09:59:00Z' }, now), true);
+    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T10:30:00Z' }, now), false);
+    assert.equal(isWeekClosed({ isVisible: true, startDate: '2026-12-23T10:00:00Z' }, now), false);
+    assert.equal(isWeekClosed({ isVisible: false, startDate: '2026-12-23T09:00:00Z' }, now), false);
 });
 
 test('computeSubmissionTiming ranks faster submitter with lower offset for the speed tie-breaker', () => {

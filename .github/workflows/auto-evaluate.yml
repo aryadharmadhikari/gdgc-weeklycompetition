@@ -2,7 +2,7 @@ name: Auto-Evaluate Closed Weeks & Update Leaderboard
 
 on:
   schedule:
-    # Runs automatically every 6 hours to detect newly closed weeks (7 days after startDate)
+    # Runs automatically every 6 hours to detect newly closed weeks (2 hours after startDate)
     - cron: '0 */6 * * *'
   workflow_dispatch:
     inputs:

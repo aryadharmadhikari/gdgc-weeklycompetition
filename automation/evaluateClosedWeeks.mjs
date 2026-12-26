@@ -1,5 +1,5 @@
 // automation/evaluateClosedWeeks.mjs
-// Automatically evaluates closed competition weeks (now > startDate + 7 days),
+// Automatically evaluates closed competition weeks (now > startDate + 2 hours),
 // checkpoints per-student progress for free-tier daily limits,
 // and publishes leaderboard/week_{id} in Firestore with zero manual review.
 
@@ -20,15 +20,17 @@ function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+const SUBMISSION_WINDOW_HOURS = 2;
+const SUBMISSION_WINDOW_MS = SUBMISSION_WINDOW_HOURS * 60 * 60 * 1000;
+
 /**
- * Check if a week has passed its 7-day submission window (matches quizService.jsx).
+ * Check if a week has passed its 2-hour submission window (matches quizService.jsx).
  */
 export function isWeekClosed(weekData, now = new Date()) {
     if (!weekData || !weekData.isVisible || !weekData.startDate) return false;
     const start = new Date(weekData.startDate);
     if (Number.isNaN(start.getTime())) return false;
-    const deadline = new Date(start);
-    deadline.setDate(start.getDate() + 7);
+    const deadline = new Date(start.getTime() + SUBMISSION_WINDOW_MS);
     return now > deadline;
 }
 

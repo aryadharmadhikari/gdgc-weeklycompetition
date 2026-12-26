@@ -21,16 +21,17 @@ const SUBMISSIONS_COLLECTION = "submissions";
 const USERS_COLLECTION = "users";
 const LEADERBOARD_COLLECTION = "leaderboard";
 
-const SUBMISSION_WINDOW_DAYS = 7;
+const SUBMISSION_WINDOW_HOURS = 2;
+const SUBMISSION_WINDOW_MS = SUBMISSION_WINDOW_HOURS * 60 * 60 * 1000;
 
 export class WeekClosedError extends Error {}
 
-/** Submission deadline as a Date, or null if the week has no start date. */
+/** Submission deadline as a Date (startDate + 2 hours), or null if the week has no valid start date. */
 export const getWeekDeadline = (weekData) => {
     if (!weekData?.startDate) return null;
-    const deadline = new Date(weekData.startDate);
-    deadline.setDate(deadline.getDate() + SUBMISSION_WINDOW_DAYS);
-    return deadline;
+    const start = new Date(weekData.startDate);
+    if (Number.isNaN(start.getTime())) return null;
+    return new Date(start.getTime() + SUBMISSION_WINDOW_MS);
 };
 
 export const isWeekExpired = (weekData) => {
@@ -39,17 +40,18 @@ export const isWeekExpired = (weekData) => {
 };
 
 /**
- * 🕒 HELPER: Check if a week is valid to show based on Start Date
- * Returns true if Current Time >= Start Time
+ * 🕒 HELPER: Check if a week is currently live based on Start Date and 2-hour window
+ * Returns true only when Start Time <= Current Time <= Start Time + 2 hours
  */
 export const isWeekLive = (weekData) => {
     // Legacy support: If no start date but published, show it.
     if (!weekData.startDate && weekData.isVisible) return true;
-    
+
     const now = new Date();
     const start = new Date(weekData.startDate);
-    
-    return now >= start;
+    const deadline = getWeekDeadline(weekData);
+
+    return now >= start && (deadline === null || now <= deadline);
 };
 
 /**
@@ -254,7 +256,7 @@ export const getUserSubmission = async (userEmail, weekId) => {
 
 /**
  * 🔐 Fetch Weeks for EXPLANATIONS Page
- * Returns ONLY weeks that are Published AND Expired (> 7 days)
+ * Returns ONLY weeks that are Published AND Expired (> 2 hours)
  */
 export const getSolutionWeeks = async () => {
     try {

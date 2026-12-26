@@ -358,7 +358,7 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                 </div>
 
                 <div style={{ background: '#f1f3f4', padding: '15px', borderRadius: '8px', marginBottom: '20px' }}>
-                    <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Competition Start Date & Time (Locks +7 Days from this time)</label>
+                    <label style={{ fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Competition Start Date & Time (Live for 2 Hours from this time)</label>
                     <input
                         type="datetime-local"
                         value={startDate}

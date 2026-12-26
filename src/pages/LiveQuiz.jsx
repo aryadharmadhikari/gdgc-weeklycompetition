@@ -196,6 +196,24 @@ const LiveQuiz = () => {
     const currentWeekData = allQuestions[selectedWeek];
     const currentQuestions = currentWeekData?.questions || [];
 
+    // Auto-hide the contest once its 2-hour window ends even if the tab stays open
+    useEffect(() => {
+        const deadline = getWeekDeadline(currentWeekData);
+        if (!deadline) return;
+
+        const msRemaining = deadline.getTime() - Date.now();
+        if (msRemaining <= 0) {
+            fetchWeeks();
+            return;
+        }
+
+        const timerId = setTimeout(() => {
+            fetchWeeks();
+        }, msRemaining + 1000);
+
+        return () => clearTimeout(timerId);
+    }, [currentWeekData, fetchWeeks]);
+
     // 3. LOAD THIS STUDENT'S PREVIOUS ANSWERS
     useEffect(() => {
         if (!currentWeekData || !userEmail) return;

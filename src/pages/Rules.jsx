@@ -252,7 +252,7 @@ const Rulebook = () => {
                     
                     {/* --- CARD 1: THE TIMELINE --- */}
                     <div className="rb-card">
-                        <div className="rb-watermark">07</div>
+                        <div className="rb-watermark">02</div>
 
                         <div className="rb-content-layer">
                             {/* NEW: Sequence Tag */}
@@ -263,7 +263,7 @@ const Rulebook = () => {
                                     <FaCalendarCheck style={{...styles.icon, color: colors.dark}} /> 
                                     The Schedule
                                 </h3>
-                                <span style={styles.badge}>Weekly Cycle</span>
+                                <span style={styles.badge}>2-Hour Window</span>
                             </div>
                             
                             <div style={styles.timelineWrapper}>
@@ -273,20 +273,20 @@ const Rulebook = () => {
                                 <div style={styles.timelinePointLeft}>
                                     <div style={styles.dotGreen}></div>
                                     <div style={styles.pointContent}>
-                                        <strong style={styles.dayText}>SUNDAY</strong>
+                                        <strong style={styles.dayText}>START TIME</strong>
                                         <span style={styles.actionText}>Questions Live</span>
                                     </div>
                                 </div>
                                 <div style={styles.timelinePointRight}>
                                     <div style={styles.dotRed}></div>
                                     <div style={{...styles.pointContent, alignItems: 'flex-end'}}>
-                                        <strong style={styles.dayText}>SATURDAY</strong>
+                                        <strong style={styles.dayText}>+2 HOURS</strong>
                                         <span style={styles.actionText}>Submission Close</span>
                                     </div>
                                 </div>
                             </div>
                             <p style={styles.noteText}>
-                                The submission window is open strictly for these 7 days.
+                                The contest is open strictly for 2 hours from the scheduled start time.
                             </p>
                         </div>
                     </div>

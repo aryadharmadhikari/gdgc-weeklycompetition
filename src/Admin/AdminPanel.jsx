@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './AdminPanel.css';
-import { addQuizWeek, deleteQuizWeek, getNextWeekNumber, getAllQuizWeeksForAdmin, getWeekDeadline, getExtensionMinutes } from '../services/quizService';
+import { addQuizWeek, deleteQuizWeek, getNextWeekNumber, getAllQuizWeeksForAdmin, getWeekDeadline, getExtensionMinutes, isWeekLive } from '../services/quizService';
 import { useAuth } from '../contexts/useAuth';
 
 const DEFAULT_QUESTION_COUNT = 4;
@@ -239,6 +239,15 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
         }
     };
 
+    /** Checks the saved week, not the form, because that is what students see now. */
+    const confirmHidingLiveContest = () => {
+        const savedWeek = allWeeks.find(week => String(week.id) === String(editingWeekNum));
+        if (!savedWeek?.isVisible || !isWeekLive(savedWeek)) return true;
+        return window.confirm(
+            `Week ${editingWeekNum} is live now.\n\nSaving it as a draft hides it from all students, and they cannot submit until you publish it again. To add time, use Publish Live instead.\n\nHide it anyway?`
+        );
+    };
+
     const handleSave = async (isLive) => {
         // VALIDATION
         if (isLive) {
@@ -258,6 +267,8 @@ const AdminPanel = ({ pageType, onClose, onWeeksUpdated }) => {
                 return;
             }
         }
+
+        if (!isLive && !confirmHidingLiveContest()) return;
 
         setIsLoading(true);
         try {

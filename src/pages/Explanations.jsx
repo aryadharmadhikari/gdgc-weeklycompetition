@@ -24,7 +24,7 @@ const ReadOnlyCodeEditor = ({ solutions, preferredLang }) => {
         // The answer form saves C++ as "c++", but solutions use "cpp".
         const preferredId = preferredLang === 'c++' ? 'cpp' : preferredLang;
         if (solutions?.[preferredId]) return preferredId;
-        return LANGUAGES.find(l => solutions?.[l.id])?.id || 'c';
+        return LANGUAGES.find(l => solutions?.[l.id])?.id || preferredId || 'c';
     });
 
     let displayCode = "// Solution not available.";
@@ -119,7 +119,11 @@ const ExplanationAccordion = ({ question, answer, isOpen, onClick }) => {
                         <section className="answer-column">
                             <h4 className="question-title">Official Solution</h4>
                             {/* Passes the solutionCode object/string from DB to the editor */}
-                            <ReadOnlyCodeEditor solutions={question.solutionCode} preferredLang={answer?.lang} />
+                            <ReadOnlyCodeEditor
+                                key={answer?.lang} // Selects the language again once the answer has loaded
+                                solutions={question.solutionCode}
+                                preferredLang={answer?.lang}
+                            />
                         </section>
                     </div>
 

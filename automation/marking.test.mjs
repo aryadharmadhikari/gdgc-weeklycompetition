@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { GradingScheme } from './gradingScheme.mjs';
 import { evaluateSubmissionWithAI, selectModel } from './llm.mjs';
-import { buildEvaluationMessages, readEvaluation } from './prompt.mjs';
+import { SubmissionError, buildEvaluationMessages, readEvaluation } from './prompt.mjs';
 import { questions, replyWith, scheme, submissionBy } from './testHelpers.mjs';
 
 const week = { id: 1, questions };
@@ -91,4 +91,11 @@ test('a daily limit or rejected request stops at once and does not quote the res
     assert.equal(daily.outcome.code, 'AI_DAILY_LIMIT');
     assert.doesNotMatch(daily.outcome.message, /TEST RULES/);
     assert.equal((await gradeWith([failure(404, 'gone')])).models.length, 1);
+});
+
+test('only problems with one submission are reported as a SubmissionError', async () => {
+    const unusable = await gradeWith([reply('not json'), reply('{}'), reply('not json')]);
+    assert.ok(unusable.outcome instanceof SubmissionError);
+    assert.ok((await gradeWith([failure(413, 'too long')])).outcome instanceof SubmissionError);
+    assert.ok(!((await gradeWith([failure(401, 'bad key')])).outcome instanceof SubmissionError));
 });

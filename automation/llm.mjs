@@ -2,11 +2,13 @@
 // Calls one fixed AI model on Groq or OpenRouter. There is no fallback model on purpose:
 // models mark differently, so a switch halfway through would be unfair to some students.
 
-import { buildEvaluationMessages, readEvaluation } from './prompt.mjs';
+import { SubmissionError, buildEvaluationMessages, readEvaluation } from './prompt.mjs';
 
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
 const MAX_REPLY_TOKENS = 4000;
 const MAX_RETRY_WAIT_MS = 60_000;
+// The AI service rejected this request, for example because the answers are too long.
+const REJECTED_REQUEST_STATUSES = [400, 413, 422];
 
 /** Pick the provider and the single model to grade with. */
 export function selectModel(env = process.env) {
@@ -46,7 +48,7 @@ export async function evaluateSubmissionWithAI(weekData, submission, scheme, opt
 
     for (let attempt = 0; ; attempt++) {
         try {
-            const reply = await requestReply(target, messages, fetchFn);
+            const reply = await requestReply(target, messages, fetchFn, attempt + 1);
             return { ...readEvaluation(reply, submission, scheme), model: `${target.provider}:${target.model}` };
         } catch (error) {
             if (error.isFinal || attempt >= maxRetries) throw error;
@@ -66,15 +68,16 @@ export function extractJsonObject(rawText = '') {
         return JSON.parse(cleaned.slice(cleaned.indexOf('{'), cleaned.lastIndexOf('}') + 1));
     } catch {
         // The parser's own message quotes the reply, and logs are public.
-        throw new Error('AI did not return valid JSON.');
+        throw new SubmissionError('AI did not return valid JSON.');
     }
 }
 
-async function requestReply({ url, apiKey, model }, messages, fetchFn) {
+/** A new seed for each attempt, or a retry would likely get the same unusable reply. */
+async function requestReply({ url, apiKey, model }, messages, fetchFn, seed) {
     const response = await fetchFn(url, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, temperature: 0, seed: 1, max_tokens: MAX_REPLY_TOKENS, messages })
+        body: JSON.stringify({ model, temperature: 0, seed, max_tokens: MAX_REPLY_TOKENS, messages })
     });
     if (!response.ok) throw await describeFailure(response);
     const payload = await response.json();
@@ -84,7 +87,8 @@ async function requestReply({ url, apiKey, model }, messages, fetchFn) {
 /** Only the status is reported: error bodies can quote the prompt, which holds the grading rules. */
 async function describeFailure(response) {
     const body = await response.text().catch(() => '');
-    const error = new Error(`AI request failed with HTTP ${response.status}.`);
+    const ErrorType = REJECTED_REQUEST_STATUSES.includes(response.status) ? SubmissionError : Error;
+    const error = new ErrorType(`AI request failed with HTTP ${response.status}.`);
     const isDailyLimit = response.status === 429 && /daily|per day|rpd|tpd|credits|quota/i.test(body);
     if (isDailyLimit) error.code = 'AI_DAILY_LIMIT';
     error.isFinal = isDailyLimit || (response.status < 500 && response.status !== 429);

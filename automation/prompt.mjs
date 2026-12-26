@@ -3,6 +3,9 @@
 
 import { parseExplanationAndQna } from './scoring.mjs';
 
+/** Only this submission could not be graded, so the others can continue. */
+export class SubmissionError extends Error {}
+
 /** Build the grading prompt for a single student's submission. */
 export function buildEvaluationMessages(weekData, submission, scheme) {
     const problems = weekData.questions
@@ -37,7 +40,7 @@ function readFindings(findings, key, explanationMarks) {
         && Array.isArray(mistakes) && mistakes.every(m => ['minor', 'major'].includes(m?.severity))
         && typeof remark === 'string'
         && (explanationMarks === 0 || (Number.isInteger(explanationScore) && explanationScore >= 0));
-    if (!isValid) throw new Error(`AI reply is incomplete for ${key}.`);
+    if (!isValid) throw new SubmissionError(`AI reply is incomplete for ${key}.`);
     return { isRelevant: attempt === 'relevant', mistakes, explanationScore: explanationScore ?? 0, remark: remark.trim() };
 }
 

@@ -497,7 +497,37 @@
     color: #137333;
 }
 
-.student-answer,
-.official-solution-title {
+.answer-column {
     margin-top: 2rem;
+    min-width: 0; /* Lets long code lines scroll instead of stretching the column */
+}
+
+.answer-column > .question-title:first-child {
+    margin-top: 0;
+}
+
+.answer-column .editor-wrapper {
+    margin-top: 0.75rem;
+}
+
+@media (min-width: 1024px) {
+    .answer-comparison {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+    }
+
+    .answer-comparison > .answer-column {
+        margin-top: 0; /* The test cases above already leave a gap */
+    }
+
+    .quiz-content-wide {
+        max-width: 1200px;
+    }
+
+    /* Only one toolbar has a dropdown, so set a height to line up the code boxes. */
+    .answer-comparison .editor-toolbar {
+        box-sizing: border-box;
+        height: 52px;
+    }
 }

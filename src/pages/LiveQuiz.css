@@ -261,6 +261,7 @@
 
 /* Individual Test Case Card */
 .test-case-card {
+    flex-shrink: 0;
     background-color: #ffffff;
     border: 1px solid #dadce0;
     border-radius: 8px;
